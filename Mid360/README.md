@@ -4,7 +4,7 @@
 
 各项目来源与许可信息见 [SOURCES.md](SOURCES.md)。
 
-看不懂的请询问 GPT/Claude/Gemini/Grok/GLM/Deepseek/Kimi/Qwen！它们很聪明。
+上位机整体结构见仓库根目录 [README](../README.md)。Rhino Pi 到 STM32 的 USB CDC 底盘速度测试程序见 [RhinoPi 使用说明](../RhinoPi/README.md)。当前定位坐标尚未自动接入底盘控制闭环。
 
 ## 1.目录结构
 
@@ -93,8 +93,8 @@ sudo apt install -y git cmake build-essential python3-colcon-common-extensions \
   ros-humble-pcl-ros ros-humble-pcl-conversions ros-humble-cv-bridge \
   ros-humble-image-transport ros-humble-sophus ros-humble-cmake-modules \
   ros-humble-rmw-cyclonedds-cpp ros-humble-rosbag2
-git clone https://github.com/JNUSSR/Vision.git /mnt/f/Visual_Studying/Vision
-cd /mnt/f/Visual_Studying/Vision/Mid360
+git clone https://github.com/JNUSSR/2027_Host_Computer.git /mnt/f/Visual_Studying/2027_Host_Computer
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/build_workspace.sh
 ```
 
@@ -115,7 +115,7 @@ Windows 和 WSL 需要允许相应网络流量。采用 WSL 镜像网络时，�
 默认网络配置在 `livox_ros_driver2/config/MID360s_config.json`。更换设备时，复制该文件并按实际情况修改 `host_ip` 和 `lidar_configs` 中的 `ip`，在启动驱动或实时程序的终端设置以下变量。无需修改仓库中的示例配置。
 
 ```bash
-cp /mnt/f/Visual_Studying/Vision/Mid360/livox_ros_driver2/config/MID360s_config.json ~/mid360_network.json
+cp /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/livox_ros_driver2/config/MID360s_config.json ~/mid360_network.json
 nano ~/mid360_network.json
 export MID360_LIDAR_CONFIG=~/mid360_network.json
 ```
@@ -127,14 +127,14 @@ export MID360_LIDAR_CONFIG=~/mid360_network.json
 终端 1 启动驱动，保持运行。
 
 ```bash
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh driver
 ```
 
 终端 2 查看数据话题。
 
 ```bash
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh topics
 ```
 
@@ -159,7 +159,7 @@ bash scripts/mid360_ros.sh inspect /mnt/f/Visual_Studying/bags/mid360_001
 启动后保持雷达静止，等待点云、IMU 和所选算法开始更新。程序通常会自动启动驱动，结束时按 Ctrl+C。
 
 ```bash
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh live --algorithm lio
 bash scripts/mid360_ros.sh live --algorithm livo2
 bash scripts/mid360_ros.sh live --algorithm both
@@ -176,14 +176,14 @@ bash scripts/mid360_ros.sh live --algorithm both
 关闭实时驱动和 LivoxViewer2。在终端 1 启动算法，`--no-driver` 使用回放数据。
 
 ```bash
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh live --algorithm both --no-driver
 ```
 
 在终端 2 回放数据。
 
 ```bash
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh play /mnt/f/Visual_Studying/bags/mid360_001
 ```
 
@@ -193,11 +193,11 @@ FAST-LIO 静态可信度实验使用两个终端，算法模式可以选择 `bas
 
 ```bash
 # 终端 1
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh fastlio weighted
 
 # 终端 2
-cd /mnt/f/Visual_Studying/Vision/Mid360
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh replay-compare /mnt/f/Visual_Studying/bags/mid360_001
 ```
 
