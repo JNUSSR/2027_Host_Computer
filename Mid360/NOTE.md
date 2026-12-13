@@ -1,7 +1,7 @@
 
 用于记录开发所需的命令。
 作者：Leon Yeung（2025级杨逸朗）#纯手写，无 AI
-最后更新时间：2026.12.13 23:16
+最后更新时间：2026.12.13 23:22
 
 ### 启动WSL
 
@@ -40,11 +40,9 @@ cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 mkdir -p /mnt/f/Visual_Studying/mid360_data/manual_20261213_a
 
 # export命令用于设定当前终端的环境变量
-export LIVO_OBSERVATIONS_OUTPUT= \
-/mnt/f/Visual_Studying/mid360_data/manual_20261213_a/observations.bin
+export LIVO_OBSERVATIONS_OUTPUT=/mnt/f/Visual_Studying/mid360_data/manual_20261213_a/observations.bin
 
-export LIVO_FIXED_MAP_OUTPUT= \
-/mnt/f/Visual_Studying/mid360_data/manual_20261213_a/original.map
+export LIVO_FIXED_MAP_OUTPUT=/mnt/f/Visual_Studying/mid360_data/manual_20261213_a/original.map
 
 bash scripts/mid360_ros.sh run fast_livo2_manual_map
 ```
