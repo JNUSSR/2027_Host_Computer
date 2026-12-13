@@ -29,6 +29,12 @@ ALGORITHMS = {
         "mid360.yaml", "lio", "fast_lio_weighted"),
     "fast_livo2": Algorithm("FAST-LIVO2 雷达＋IMU", "fast_livo2", "fastlivo_mapping",
                             "mid360_recorded.yaml", "livo2", "fastlivo2"),
+    "fast_livo2_manual_map": Algorithm(
+        "FAST-LIVO2 人工地图", "fast_livo2_manual_map", "fastlivo_mapping",
+        "mid360_recorded.yaml", "livo2", "fast_livo2_manual_map"),
+    "fast_livo2_manual_weighted": Algorithm(
+        "FAST-LIVO2 人工权重", "fast_livo2_manual_weighted", "fastlivo_mapping",
+        "mid360_recorded.yaml", "livo2", "fast_livo2_manual_weighted"),
 }
 ALIASES = {
     "lio": "fast_lio",

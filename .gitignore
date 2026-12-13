@@ -3,6 +3,7 @@
 Thumbs.db
 .vscode/
 .idea/
+.obsidian/
 
 # Python caches and virtual environments
 __pycache__/

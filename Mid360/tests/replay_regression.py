@@ -79,6 +79,7 @@ def run_case(args, name, label, reference, environment):
     else:
         command += ["-p", "common.img_en:=0", "-p", "evo.pose_output_en:=false",
                     "-p", "image_save.img_save_en:=false"]
+        command += getattr(args, "livo_extra_args", [])
 
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=str(args.bag), storage_id="sqlite3"),
@@ -135,6 +136,8 @@ def run_case(args, name, label, reference, environment):
                 rclpy.spin_once(node, timeout_sec=0.02)
             first = None
             wall_start = time.monotonic()
+            playback_span = 0.0
+            max_lateness = 0.0
             while reader.has_next():
                 topic, data, stamp = reader.read_next()
                 if topic not in publishers:
@@ -151,8 +154,11 @@ def run_case(args, name, label, reference, environment):
                 if any(process.poll() is not None for process in processes):
                     raise RuntimeError(f"{label} exited during playback; see {log_path}")
                 publishers[topic].publish(deserialize_message(data, types[topic]))
+                playback_span = elapsed
+                max_lateness = max(max_lateness, time.monotonic() - target)
                 counts[topic] += 1
                 rclpy.spin_once(node, timeout_sec=0)
+            playback_wall = time.monotonic() - wall_start
             deadline = time.monotonic() + 10
             previous_count, quiet_since = -1, time.monotonic()
             while time.monotonic() < deadline:
@@ -171,7 +177,9 @@ def run_case(args, name, label, reference, environment):
         raise RuntimeError(f"{label} produced an empty or invalid trajectory")
     if name == "fast_lio_weighted" and "Static reference ready" not in log_path.read_text():
         raise RuntimeError(f"{label} did not activate static weighting")
-    record = {"algorithm": name, "reference": reference, "inputs": counts, "poses": poses}
+    record = {"algorithm": name, "reference": reference, "inputs": counts, "poses": poses,
+              "playback_span_s": playback_span, "playback_wall_s": playback_wall,
+              "playback_max_lateness_s": max_lateness}
     (args.output / f"{label}.json").write_text(json.dumps(record, indent=2) + "\n")
     print(f"{label}: {len(poses)} poses, input {counts}", flush=True)
     return record

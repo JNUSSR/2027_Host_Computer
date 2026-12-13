@@ -13,6 +13,8 @@ sources=(
   "fast_lio:algorithms/fast_lio"
   "fast_lio_weighted:algorithms/fast_lio_weighted"
   "fast_livo2:algorithms/fast_livo2"
+  "fast_livo2_manual_map:algorithms/fast_livo2_manual_map"
+  "fast_livo2_manual_weighted:algorithms/fast_livo2_manual_weighted"
   "livox_ros_driver2:drivers/livox_ros_driver2"
   "rpg_vikit_rational_polynomial:third_party/rpg_vikit_rational_polynomial"
   "mid360_live:integration/mid360_live"
@@ -34,7 +36,9 @@ done
 for package in fast_lio fast_lio_weighted; do
   mkdir -p "$project_dir/algorithms/$package/Log" "$project_dir/algorithms/$package/PCD"
 done
-mkdir -p "$project_dir/algorithms/fast_livo2/Log/"{pcd,image,result,Colmap/images,Colmap/sparse/0}
+for package in fast_livo2 fast_livo2_manual_map fast_livo2_manual_weighted; do
+  mkdir -p "$project_dir/algorithms/$package/Log/"{pcd,image,result,Colmap/images,Colmap/sparse/0}
+done
 
 cmake -S "$project_dir/third_party/livox_sdk2" -B "$workspace/deps/sdk-build" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$sdk_prefix"
@@ -45,7 +49,7 @@ export MAKEFLAGS="-j${MID360_BUILD_JOBS:-2}"
 export CMAKE_BUILD_PARALLEL_LEVEL="${MID360_BUILD_JOBS:-2}"
 cd "$workspace"
 colcon build --base-paths "$workspace/src" --executor sequential \
-  --packages-up-to fast_lio fast_lio_weighted fast_livo2 mid360_live \
+  --packages-up-to fast_lio fast_lio_weighted fast_livo2 fast_livo2_manual_map fast_livo2_manual_weighted mid360_live \
   --cmake-args -DCMAKE_BUILD_TYPE=Release -DROS_EDITION=ROS2 -DDISTRO_ROS=humble \
   "-DLIVOX_LIDAR_SDK_LIBRARY=$sdk_prefix/lib/liblivox_lidar_sdk_shared.so" \
   "-DLIVOX_LIDAR_SDK_INCLUDE_DIR=$sdk_prefix/include" \

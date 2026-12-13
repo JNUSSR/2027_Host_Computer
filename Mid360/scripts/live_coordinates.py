@@ -233,6 +233,7 @@ def main():
         parser.error("算法选择只能指定一次，请使用 --algorithm")
     selected = args.algorithm or args.legacy_algorithm or "both"
     algorithms = select_algorithms(selected)
+    livo_algorithms = [name for name in algorithms if ALGORITHMS[name].family == "livo2"]
     lock = open(f"/tmp/mid360-live-{os.getuid()}-{os.environ.get('ROS_DOMAIN_ID', '0')}.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -246,7 +247,7 @@ def main():
     packages = [(ALGORITHMS[name].package,
                  livo_ws if ALGORITHMS[name].family == "livo2" else livox_ws)
                 for name in algorithms]
-    if "fast_livo2" in algorithms:
+    if livo_algorithms:
         packages.append(("mid360_live", livox_ws))
     if not args.no_driver:
         packages.append(("livox_ros_driver2", livox_ws))
@@ -274,7 +275,7 @@ def main():
     diagnostics = None
     try:
         display = CoordinateDisplay(algorithms)
-        if "fast_livo2" in algorithms:
+        if livo_algorithms:
             diagnostics = (log_directory / "latency.csv").open("w", newline="")
             diagnostics_writer = csv.writer(diagnostics)
             diagnostics_writer.writerow(["elapsed_s", "imu_sensor_time", "livo_sensor_time", "sensor_lag_s", "odom_receive_age_s"])
@@ -287,7 +288,7 @@ def main():
             if not (display.count_publishers("/livox/lidar") or display.count_publishers("/livox/imu")):
                 processes.start("driver", ["ros2", "launch", "livox_ros_driver2", "msg_MID360s_launch.py"])
         if not stopping:
-            if "fast_livo2" in algorithms:
+            if livo_algorithms:
                 processes.start("converter", [
                     "ros2", "run", "mid360_live", "livox_cloud_converter",
                     "--ros-args", "-r", "/livox/lidar_pc2:=/mid360_live/lidar_pc2",
@@ -302,7 +303,7 @@ def main():
             rclpy.spin_once(display, timeout_sec=0.05)
             now = time.monotonic()
             if diagnostics is not None and now >= next_diagnostic:
-                state = display.states["fast_livo2"]
+                state = display.states[livo_algorithms[0]]
                 diagnostics_writer.writerow([
                     round(now - started_at, 3), display.latest_imu_time, state.sensor_time,
                     display.sensor_lag(state, now),

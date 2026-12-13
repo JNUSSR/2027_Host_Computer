@@ -67,6 +67,18 @@ class LayoutTests(unittest.TestCase):
         header = (PROJECT / "algorithms/fast_lio_weighted/include/common_lib.h").read_text()
         self.assertIn("fast_lio_weighted::msg::Pose6D", header)
 
+    def test_livo_manual_packages_are_separate(self):
+        algorithms = PROJECT / "algorithms"
+        baseline = (algorithms / "fast_livo2/src/voxel_map.cpp").read_text()
+        manual_map = (algorithms / "fast_livo2_manual_map/src/voxel_map.cpp").read_text()
+        weighted = (algorithms / "fast_livo2_manual_weighted/src/voxel_map.cpp").read_text()
+        self.assertNotIn("observation_writer_", baseline)
+        self.assertNotIn("manual_trusted_grid_", baseline)
+        self.assertIn("observation_writer_", manual_map)
+        self.assertNotIn("manual_trusted_grid_", manual_map)
+        self.assertIn("observation_writer_", weighted)
+        self.assertIn("manual_trusted_grid_", weighted)
+
     def test_launches_and_python_syntax(self):
         paths = list((PROJECT / "scripts").glob("*.py"))
         paths += list((PROJECT / "tests").glob("*.py"))

@@ -5,9 +5,9 @@ usage() {
   cat <<'EOF'
 Usage:
   bash mid360_ros.sh driver
-  bash mid360_ros.sh run fast_lio|fast_lio_weighted|fast_livo2 [LAUNCH_ARGUMENTS...]
+  bash mid360_ros.sh run fast_lio|fast_lio_weighted|fast_livo2|fast_livo2_manual_map|fast_livo2_manual_weighted [LAUNCH_ARGUMENTS...]
   bash mid360_ros.sh fastlio baseline|weighted
-  bash mid360_ros.sh live [--algorithm fast_lio|fast_lio_weighted|fast_livo2|both] [--no-driver]
+  bash mid360_ros.sh live [--algorithm fast_lio|fast_lio_weighted|fast_livo2|fast_livo2_manual_map|fast_livo2_manual_weighted|both] [--no-driver]
   bash mid360_ros.sh record-raw BAG_PATH
   bash mid360_ros.sh record-odom BAG_PATH
   bash mid360_ros.sh play BAG_PATH
@@ -56,11 +56,11 @@ case "$command" in
         mkdir -p "$project_dir/algorithms/$algorithm/PCD" "$project_dir/algorithms/$algorithm/Log"
         exec ros2 launch "$algorithm" mapping.launch.py rviz:=false "$@"
         ;;
-      fast_livo2)
+      fast_livo2|fast_livo2_manual_map|fast_livo2_manual_weighted)
         python3 "$project_dir/scripts/check_workspace.py" \
-          "fast_livo2=$livo_ws" "mid360_live=$livox_ws"
-        mkdir -p "$project_dir/algorithms/fast_livo2/Log/"{pcd,image,result,Colmap/images,Colmap/sparse/0}
-        exec ros2 launch mid360_live fast_livo2.launch.py "$@"
+          "$algorithm=$livo_ws" "mid360_live=$livox_ws"
+        mkdir -p "$project_dir/algorithms/$algorithm/Log/"{pcd,image,result,Colmap/images,Colmap/sparse/0}
+        exec ros2 launch mid360_live fast_livo2.launch.py "algorithm_package:=$algorithm" "$@"
         ;;
       *) usage; exit 2 ;;
     esac

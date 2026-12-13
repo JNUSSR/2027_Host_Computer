@@ -1,6 +1,6 @@
 # MID-360S 点云录制与定位
 
-本项目在 Windows 的 WSL 2 Ubuntu 中采集 Livox MID-360S 的点云和 IMU，支持 ROS 2 bag 录制、数据检查、离线回放，以及三个独立算法包的实时定位。
+本项目在 Windows 的 WSL 2 Ubuntu 中采集 Livox MID-360S 的点云和 IMU，支持 ROS 2 bag 录制、数据检查、离线回放，以及五个独立算法包的实时定位。
 
 各项目来源与许可信息见 [SOURCES.md](SOURCES.md)。
 
@@ -18,6 +18,8 @@
 | `algorithms/fast_lio/` | FAST-LIO2 ROS 2 移植版的本地基线，保留 MID360 和固定地图适配。 |
 | `algorithms/fast_lio_weighted/` | 独立的 FAST-LIO 自动静态可信度加权版本，默认启用加权。 |
 | `algorithms/fast_livo2/` | FAST-LIVO2 ROS 2 版本，当前默认使用雷达和 IMU。 |
+| `algorithms/fast_livo2_manual_map/` | 独立的 FAST-LIVO2 人工地图实验版本。 |
+| `algorithms/fast_livo2_manual_weighted/` | 独立的 FAST-LIVO2 人工地图与可信区域加权实验版本。 |
 | `drivers/livox_ros_driver2/` | Livox ROS 2 驱动。 |
 | `third_party/livox_sdk2/` | Livox 设备通信 SDK。 |
 | `third_party/rpg_vikit_rational_polynomial/` | FAST-LIVO2 使用的 Vikit 依赖库。 |
@@ -42,15 +44,17 @@
 
 ### 1.2算法和配置文件
 
-三个算法的目录名与 ROS 包名一致，各自可以修改、编译和启动。
+五个算法的目录名与 ROS 包名一致，各自可以修改、编译和启动。
 
 | 算法选择名 | 配置文件，相对于算法目录 | 用途 |
 | --- | --- | --- |
 | `fast_lio` | `config/mid360.yaml` | 无静态可信度加权的基线。 |
 | `fast_lio_weighted` | `config/mid360.yaml` | 开始得到有效位姿后，采集约 5 秒的静态参考，按体素出现频率设置匹配权重。 |
 | `fast_livo2` | `config/mid360_recorded.yaml` | 当前雷达＋IMU 配置，保留视觉模块供后续开发。 |
+| `fast_livo2_manual_map` | `config/mid360_recorded.yaml` | 人工清理固定地图实验。 |
+| `fast_livo2_manual_weighted` | `config/mid360_recorded.yaml` | 人工清理固定地图及可选可信区域加权实验。 |
 
-weighted 的方法与限制见[定位对比说明](algorithms/fast_lio_weighted/README_定位对比.md)。人工点云标注和人工权重版本尚未实现，后续分别使用 `fast_livo2_manual_map` 和 `fast_livo2_manual_weighted`。
+weighted 的方法与限制见[定位对比说明](algorithms/fast_lio_weighted/README_定位对比.md)。FAST-LIVO2 的人工清理固定地图及可选人工权重实验分别位于独立目录，见[人工地图使用说明](docs/MANUAL_MAP.md)。
 
 驱动网络示例位于 `drivers/livox_ros_driver2/config/MID360s_config.json`。历史往返闭合误差不能代表全程绝对定位误差，当前文档不承诺毫米级定位精度。
 
@@ -164,12 +168,14 @@ cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh live --algorithm fast_lio
 bash scripts/mid360_ros.sh live --algorithm fast_lio_weighted
 bash scripts/mid360_ros.sh live --algorithm fast_livo2
+bash scripts/mid360_ros.sh live --algorithm fast_livo2_manual_map
+bash scripts/mid360_ros.sh live --algorithm fast_livo2_manual_weighted
 bash scripts/mid360_ros.sh live --algorithm both
 ```
 
-四条命令分别运行三个独立算法及两个基线算法的组合。`both` 始终表示 FAST-LIO 基线与 FAST-LIVO2。旧的 `lio`、`fastlio`、`livo2`、`fastlivo2` 选择名仍可使用。
+前五条命令分别运行各自的算法包，`both` 表示 FAST-LIO 基线与 FAST-LIVO2 的组合。旧的 `lio`、`fastlio`、`livo2`、`fastlivo2` 选择名仍可使用。
 
-各算法以自己的首帧位置为原点，显示 X、Y、Z，单位为厘米，坐标轴由算法初始化确定。weighted 开始时需静止约 5 秒，并确认日志出现 `Static reference ready`。单独运行某个算法有助于减少计算负载。
+固定地图模式需要使用地图对应的初始位姿。实时界面将各算法的首帧位置显示为零点，显示 X、Y、Z，单位为厘米，这与固定地图内部使用的地图坐标有所区别。FAST-LIO weighted 开始时需静止约 5 秒，并确认日志出现 `Static reference ready`。单独运行某个算法有助于减少计算负载。
 
 “最近更新”是程序收到最新定位消息的时间间隔。FAST-LIVO2 的“数据延迟”是最新 IMU 传感器时间戳减去定位结果对应的传感器时间戳，反映处理滞后。延迟达到 1 秒时会提示数据积压。它依赖两种消息使用可比较的传感器时间戳。运行日志和逐秒 `latency.csv` 保存在 `~/.ros/log/mid360_live_日期_时间_进程号/`。
 
