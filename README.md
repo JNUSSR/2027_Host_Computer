@@ -33,6 +33,7 @@ STM32 底盘控制器 → 舵轮
 - 雷达环境安装、网络配置、编译、录包、回放和定位步骤见 [`Mid360/README.md`](Mid360/README.md)。
 - Rhino Pi 与 STM32 的 USB CDC 接线、指令帧和低速测试见 [`RhinoPi/README.md`](RhinoPi/README.md)。
 - 第三方源码来源及许可证说明见 [`Mid360/SOURCES.md`](Mid360/SOURCES.md)。
+- 三个独立算法包、后续扩展命名及旧命令迁移见 [`Mid360/docs/ALGORITHMS.md`](Mid360/docs/ALGORITHMS.md)。
 
 克隆仓库后，可分别按对应目录的说明安装和运行程序：
 

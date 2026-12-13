@@ -5,8 +5,9 @@ usage() {
   cat <<'EOF'
 Usage:
   bash mid360_ros.sh driver
+  bash mid360_ros.sh run fast_lio|fast_lio_weighted|fast_livo2 [LAUNCH_ARGUMENTS...]
   bash mid360_ros.sh fastlio baseline|weighted
-  bash mid360_ros.sh live [--algorithm lio|livo2|both] [--no-driver]
+  bash mid360_ros.sh live [--algorithm fast_lio|fast_lio_weighted|fast_livo2|both] [--no-driver]
   bash mid360_ros.sh record-raw BAG_PATH
   bash mid360_ros.sh record-odom BAG_PATH
   bash mid360_ros.sh play BAG_PATH
@@ -17,16 +18,15 @@ Usage:
 EOF
 }
 
-project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-workspace="${MID360_WORKSPACE:-$(dirname -- "$(dirname -- "$project_dir")")/mid360_ws}"
-livox_ws="${MID360_LIVOX_WS:-$workspace}"
-livo_ws="${MID360_LIVO_WS:-$workspace}"
+source "$(dirname -- "${BASH_SOURCE[0]}")/workspace_paths.sh"
 sdk_prefix="${MID360_SDK_PREFIX:-$livox_ws/deps/sdk}"
-ros_setup="${MID360_ROS_SETUP:-/opt/ros/humble/setup.bash}"
 
 export LD_LIBRARY_PATH="$sdk_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 source "$ros_setup"
 source "$livox_ws/install/setup.bash"
+if [[ "$livo_ws" != "$livox_ws" ]]; then
+  source "$livo_ws/install/setup.bash"
+fi
 set -u
 export ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}"
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
@@ -34,26 +34,38 @@ export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}"
 export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file://$project_dir/config/cyclonedds.xml}"
 
 command="${1:-}"
+if [[ "$command" == fastlio ]]; then
+  case "${2:-}" in
+    baseline) set -- run fast_lio "${@:3}" ;;
+    weighted) set -- run fast_lio_weighted "${@:3}" ;;
+    *) usage; exit 2 ;;
+  esac
+  command=run
+fi
 case "$command" in
   driver)
+    python3 "$project_dir/scripts/check_workspace.py" "livox_ros_driver2=$livox_ws"
     exec ros2 launch livox_ros_driver2 msg_MID360s_launch.py
     ;;
-  fastlio)
-    mode="${2:-}"
-    case "$mode" in
-      baseline) weighted=false ;;
-      weighted) weighted=true ;;
+  run)
+    algorithm="${2:-}"
+    shift 2 || { usage; exit 2; }
+    case "$algorithm" in
+      fast_lio|fast_lio_weighted)
+        python3 "$project_dir/scripts/check_workspace.py" "$algorithm=$livox_ws"
+        mkdir -p "$project_dir/algorithms/$algorithm/PCD" "$project_dir/algorithms/$algorithm/Log"
+        exec ros2 launch "$algorithm" mapping.launch.py rviz:=false "$@"
+        ;;
+      fast_livo2)
+        python3 "$project_dir/scripts/check_workspace.py" \
+          "fast_livo2=$livo_ws" "mid360_live=$livox_ws"
+        mkdir -p "$project_dir/algorithms/fast_livo2/Log/"{pcd,image,result,Colmap/images,Colmap/sparse/0}
+        exec ros2 launch mid360_live fast_livo2.launch.py "$@"
+        ;;
       *) usage; exit 2 ;;
     esac
-    mkdir -p "$project_dir/fast_lio_comparison/PCD" "$project_dir/fast_lio_comparison/Log"
-    exec ros2 launch fast_lio mapping.launch.py rviz:=false "static_confidence:=$weighted" "config_path:=$project_dir/fast_lio_comparison/config"
     ;;
   live)
-    if [[ "$livo_ws" != "$livox_ws" ]]; then
-      set +u
-      source "$livo_ws/install/setup.bash"
-      set -u
-    fi
     shift
     exec python3 "$project_dir/scripts/live_coordinates.py" "$@"
     ;;

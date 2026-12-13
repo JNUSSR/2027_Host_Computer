@@ -15,7 +15,8 @@ import subprocess
 import sys
 import time
 
-from ament_index_python.packages import get_package_prefix
+from algorithm_catalog import ALGORITHMS, CHOICES, PROJECT, select_algorithms
+from check_workspace import check_packages
 from livox_ros_driver2.msg import CustomMsg
 from nav_msgs.msg import Odometry
 import rclpy
@@ -23,13 +24,6 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Imu
-
-
-PROJECT = Path(__file__).resolve().parent.parent
-ALGORITHMS = {
-    "fastlio": "FAST-LIO 原版",
-    "fastlivo2": "FAST-LIVO2 雷达＋IMU",
-}
 
 
 @dataclass
@@ -78,7 +72,7 @@ class CoordinateDisplay(Node):
         self.subscriptions_owned = []
         for name, state in self.states.items():
             self.subscriptions_owned.append(self.create_subscription(
-                Odometry, f"/mid360_live/{name}/odom",
+                Odometry, f"/mid360_live/{ALGORITHMS[name].topic_name}/odom",
                 lambda message, current=state: current.update(message, time.monotonic()),
                 qos_profile_sensor_data,
             ))
@@ -111,7 +105,7 @@ class CoordinateDisplay(Node):
             status = f"{rate:.1f} Hz" if age < 1.0 else "等待数据 / 数据中断"
             lines.append(f"{label}输入   {status}")
         for name, state in self.states.items():
-            lines.extend(["", ALGORITHMS[name]])
+            lines.extend(["", ALGORITHMS[name].label])
             age = now - state.updated_at if state.updated_at is not None else math.inf
             rate = frequency(state.received, now)
             if state.invalid:
@@ -123,7 +117,7 @@ class CoordinateDisplay(Node):
             else:
                 status = f"更新中   {rate:.1f} Hz   最近更新 {age:.2f} s 前"
             lines.append(status)
-            if name == "fastlivo2":
+            if ALGORITHMS[name].family == "livo2":
                 lag = self.sensor_lag(state, now)
                 if lag is None:
                     lines.append("数据延迟   等待可比较的 IMU 和定位数据")
@@ -138,8 +132,12 @@ class CoordinateDisplay(Node):
                 lines.append(f"  {axis}   {value} cm")
         lines.extend([
             "", "每套算法以各自首帧位置为原点，X/Y/Z 沿用算法初始化坐标轴。",
-            "看到“更新中”后开始移动。Ctrl+C 退出，重新启动会重新置零。",
         ])
+        if "fast_lio_weighted" in self.states:
+            lines.append("weighted 首次显示“更新中”后继续保持静止至少 5 秒，再开始移动。")
+        else:
+            lines.append("看到“更新中”后开始移动。")
+        lines.append("Ctrl+C 退出，重新启动会重新置零。")
         if any(not samples for samples in self.inputs.values()):
             lines.append("等待输入时检查供电、192 网段网卡，并关闭 LivoxViewer2。")
         return lines
@@ -155,7 +153,7 @@ class Processes:
         log_path = self.log_directory / f"{name}.log"
         with log_path.open("w") as log:
             environment = dict(self.environment)
-            if name == "fastlivo2":
+            if name in ALGORITHMS and ALGORITHMS[name].family == "livo2":
                 environment["LIVO_SENSOR_ODOM_TIME"] = "1"
             process = subprocess.Popen(
                 command, stdout=log, stderr=subprocess.STDOUT,
@@ -195,45 +193,46 @@ class Processes:
 
 
 def mapper_command(name):
-    if name == "fastlio":
+    algorithm = ALGORITHMS[name]
+    topic_name = algorithm.topic_name
+    if algorithm.family == "lio":
         command = [
-            "ros2", "run", "fast_lio", "fastlio_mapping", "--ros-args",
-            "--params-file", str(PROJECT / "fast_lio_comparison/config/mid360.yaml"),
-            "-p", "static_confidence.enabled:=false",
+            "ros2", "run", algorithm.package, algorithm.executable, "--ros-args",
+            "--params-file", str(algorithm.source / "config" / algorithm.config),
             "-p", "pcd_save.pcd_save_en:=false", "-p", "runtime_pos_log_enable:=false",
             "-p", "publish.path_en:=false", "-p", "publish.map_en:=false",
             "-p", "publish.scan_publish_en:=false", "-p", "publish.scan_bodyframe_pub_en:=false",
-            "-r", f"/Odometry:=/mid360_live/{name}/odom",
+            "-r", f"/Odometry:=/mid360_live/{topic_name}/odom",
         ]
     else:
         command = [
-            "ros2", "run", "fast_livo", "fastlivo_mapping", "--ros-args",
-            "--params-file", str(PROJECT / "fast_livo2_ros2_src/config/mid360_recorded.yaml"),
+            "ros2", "run", algorithm.package, algorithm.executable, "--ros-args",
+            "--params-file", str(algorithm.source / "config" / algorithm.config),
             "-p", "common.lid_topic:=/mid360_live/lidar_pc2",
             "-p", "common.img_en:=0", "-p", "imu.imu_en:=true",
             "-p", "pcd_save.pcd_save_en:=false", "-p", "evo.pose_output_en:=false",
             "-p", "image_save.img_save_en:=false",
-            "-r", f"/aft_mapped_to_init:=/mid360_live/{name}/odom",
+            "-r", f"/aft_mapped_to_init:=/mid360_live/{topic_name}/odom",
         ]
     command += ["-r", f"__node:=mid360_live_{name}"]
-    for topic in ["/tf", "/tf_static", "/path", "/cloud_registered", "/cloud_registered_body"]:
-        command += ["-r", f"{topic}:=/mid360_live/{name}{topic}"]
+    for topic in ["/tf", "/tf_static", "/path", "/cloud_registered", "/cloud_registered_body",
+                  "/cloud_effected", "/Laser_map"]:
+        command += ["-r", f"{topic}:=/mid360_live/{topic_name}{topic}"]
     return command
 
 
 def main():
     parser = argparse.ArgumentParser(description="实时显示相对首帧的 X/Y/Z，单位 cm")
-    parser.add_argument("legacy_algorithm", nargs="?", choices=["both", *ALGORITHMS],
+    parser.add_argument("legacy_algorithm", nargs="?", choices=CHOICES,
                         help=argparse.SUPPRESS)
-    parser.add_argument("--algorithm", choices=["lio", "livo2", "both"],
-                        help="选择 FAST-LIO、FAST-LIVO2 雷达＋IMU 或同时运行，默认 both")
+    parser.add_argument("--algorithm", choices=CHOICES,
+                        help="选择独立算法包，both 同时运行 FAST-LIO 基线与 FAST-LIVO2")
     parser.add_argument("--no-driver", action="store_true", help="使用已运行的驱动或外部数据源")
     args = parser.parse_args()
     if args.algorithm is not None and args.legacy_algorithm is not None:
-        parser.error("算法选择只能指定一次，请使用 --algorithm lio、livo2 或 both")
+        parser.error("算法选择只能指定一次，请使用 --algorithm")
     selected = args.algorithm or args.legacy_algorithm or "both"
-    selected = {"lio": "fastlio", "livo2": "fastlivo2"}.get(selected, selected)
-    algorithms = list(ALGORITHMS) if selected == "both" else [selected]
+    algorithms = select_algorithms(selected)
     lock = open(f"/tmp/mid360-live-{os.getuid()}-{os.environ.get('ROS_DOMAIN_ID', '0')}.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -241,10 +240,21 @@ def main():
         print("实时坐标程序已在运行，请先在原终端按 Ctrl+C 退出。", file=sys.stderr)
         return 2
     # Resolve installed packages before starting any child processes.
+    workspace = os.environ.get("MID360_WORKSPACE", str(PROJECT.parent / ".workspaces/mid360"))
+    livox_ws = os.environ.get("MID360_LIVOX_WS", workspace)
+    livo_ws = os.environ.get("MID360_LIVO_WS", workspace)
+    packages = [(ALGORITHMS[name].package,
+                 livo_ws if ALGORITHMS[name].family == "livo2" else livox_ws)
+                for name in algorithms]
+    if "fast_livo2" in algorithms:
+        packages.append(("mid360_live", livox_ws))
+    if not args.no_driver:
+        packages.append(("livox_ros_driver2", livox_ws))
+    check_packages(packages)
     for name in algorithms:
-        get_package_prefix("fast_lio" if name == "fastlio" else "fast_livo")
-    if "fastlivo2" in algorithms:
-        get_package_prefix("mid360_live")
+        if ALGORITHMS[name].family == "lio":
+            for directory in ("Log", "PCD"):
+                (ALGORITHMS[name].source / directory).mkdir(exist_ok=True)
     log_directory = Path.home() / ".ros/log" / time.strftime("mid360_live_%Y%m%d_%H%M%S")
     log_directory = log_directory.with_name(f"{log_directory.name}_{os.getpid()}")
     log_directory.mkdir(parents=True)
@@ -264,7 +274,7 @@ def main():
     diagnostics = None
     try:
         display = CoordinateDisplay(algorithms)
-        if "fastlivo2" in algorithms:
+        if "fast_livo2" in algorithms:
             diagnostics = (log_directory / "latency.csv").open("w", newline="")
             diagnostics_writer = csv.writer(diagnostics)
             diagnostics_writer.writerow(["elapsed_s", "imu_sensor_time", "livo_sensor_time", "sensor_lag_s", "odom_receive_age_s"])
@@ -277,7 +287,7 @@ def main():
             if not (display.count_publishers("/livox/lidar") or display.count_publishers("/livox/imu")):
                 processes.start("driver", ["ros2", "launch", "livox_ros_driver2", "msg_MID360s_launch.py"])
         if not stopping:
-            if "fastlivo2" in algorithms:
+            if "fast_livo2" in algorithms:
                 processes.start("converter", [
                     "ros2", "run", "mid360_live", "livox_cloud_converter",
                     "--ros-args", "-r", "/livox/lidar_pc2:=/mid360_live/lidar_pc2",
@@ -292,7 +302,7 @@ def main():
             rclpy.spin_once(display, timeout_sec=0.05)
             now = time.monotonic()
             if diagnostics is not None and now >= next_diagnostic:
-                state = display.states["fastlivo2"]
+                state = display.states["fast_livo2"]
                 diagnostics_writer.writerow([
                     round(now - started_at, 3), display.latest_imu_time, state.sensor_time,
                     display.sensor_lag(state, now),

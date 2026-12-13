@@ -1,6 +1,6 @@
 # MID-360S 点云录制与定位
 
-本项目在 Windows 的 WSL 2 Ubuntu 中采集 Livox MID-360S 的点云和 IMU，支持 ROS 2 bag 录制、数据检查、离线回放，以及 FAST-LIO 和 FAST-LIVO2 雷达＋IMU 实时定位。FAST-LIO 另提供静态可信度实验模式。
+本项目在 Windows 的 WSL 2 Ubuntu 中采集 Livox MID-360S 的点云和 IMU，支持 ROS 2 bag 录制、数据检查、离线回放，以及三个独立算法包的实时定位。
 
 各项目来源与许可信息见 [SOURCES.md](SOURCES.md)。
 
@@ -15,12 +15,15 @@
 | `.gitignore` | 指定 Git 通常忽略的录制数据、编译产物和缓存等文件。 |
 | `scripts/` | 编译、启动、录制、检查和实时显示的脚本。日常操作主要使用这里的 `mid360_ros.sh`。 |
 | `config/` | ROS 2 通信配置，`cyclonedds.xml` 用于 Cyclone DDS。 |
-| `livox_ros_driver2/` | Livox 的 ROS 2 驱动，接收设备数据并发布点云和 IMU 话题。 |
-| `Livox-SDK2/` | Livox 设备通信开发包，供驱动与雷达通信使用。 |
-| `fast_lio_comparison/` | FAST-LIO 算法源码、MID-360 配置，以及静态可信度实验功能。 |
-| `fast_livo2_ros2_src/` | FAST-LIVO2 的 ROS 2 版本源码和配置，当前项目使用雷达＋IMU 模式。 |
-| `mid360_live/` | 实时定位使用的 ROS 2 功能包，包含点云格式转换节点。 |
-| `rpg_vikit_rational_polynomial/` | FAST-LIVO2 使用的依赖库。 |
+| `algorithms/fast_lio/` | FAST-LIO2 ROS 2 移植版的本地基线，保留 MID360 和固定地图适配。 |
+| `algorithms/fast_lio_weighted/` | 独立的 FAST-LIO 自动静态可信度加权版本，默认启用加权。 |
+| `algorithms/fast_livo2/` | FAST-LIVO2 ROS 2 版本，当前默认使用雷达和 IMU。 |
+| `drivers/livox_ros_driver2/` | Livox ROS 2 驱动。 |
+| `third_party/livox_sdk2/` | Livox 设备通信 SDK。 |
+| `third_party/rpg_vikit_rational_polynomial/` | FAST-LIVO2 使用的 Vikit 依赖库。 |
+| `integration/mid360_live/` | 共用的点云转换节点及组合启动文件。 |
+| `docs/` | [算法与命名规则](docs/ALGORITHMS.md)以及[迁移验证记录](docs/VALIDATION.md)。 |
+| `tests/` | 目录、启动入口和回放回归检查。 |
 
 ### 1.1常用脚本
 
@@ -35,29 +38,25 @@
 | `scripts/build_workspace.sh` | 创建工作空间并编译 SDK、驱动和算法。首次配置或需要重新编译时使用。 |
 | `scripts/livox_custom_to_mid360_cloud.py` | Python 版本的 Livox 点云格式转换程序。实时定位入口使用 `mid360_live` 中的 C++ 转换节点。 |
 
-例如，`bash scripts/mid360_ros.sh live --algorithm livo2` 会调用实时坐标程序，并启动所需的驱动、点云转换节点和 FAST-LIVO2。
+例如，`bash scripts/mid360_ros.sh live --algorithm fast_livo2` 会调用实时坐标程序，并启动所需的驱动、点云转换节点和 FAST-LIVO2。
 
 ### 1.2算法和配置文件
 
-##### 算法分为两类，一类是 [FAST_LIO](https://github.com/hku-mars/FAST_LIO)，另一类是 [FAST_LIVO2](https://github.com/hku-mars/FAST-LIVO2)。
+三个算法的目录名与 ROS 包名一致，各自可以修改、编译和启动。
 
-- `fast_lio_comparison/` 包含 FAST-LIO 算法代码。
+| 算法选择名 | 配置文件，相对于算法目录 | 用途 |
+| --- | --- | --- |
+| `fast_lio` | `config/mid360.yaml` | 无静态可信度加权的基线。 |
+| `fast_lio_weighted` | `config/mid360.yaml` | 开始得到有效位姿后，采集约 5 秒的静态参考，按体素出现频率设置匹配权重。 |
+| `fast_livo2` | `config/mid360_recorded.yaml` | 当前雷达＋IMU 配置，保留视觉模块供后续开发。 |
 
-    `config/mid360.yaml` 保存 MID-360 参数，`launch/mapping.launch.py` 控制算法启动和静态可信度开关。`fastlio baseline` 使用基线模式，`fastlio weighted` 启用静态可信度实验。实时定位的 `--algorithm lio` 使用基线模式。
+weighted 的方法与限制见[定位对比说明](algorithms/fast_lio_weighted/README_定位对比.md)。人工点云标注和人工权重版本尚未实现，后续分别使用 `fast_livo2_manual_map` 和 `fast_livo2_manual_weighted`。
 
-    (静态可信度实验是指，将雷达启动后10s内变化较小的点云假设为“静态物体”，并且增加这部分点云的权重，但实验效果一般)
-
-- `fast_livo2_ros2_src/` 包含 FAST-LIVO2 算法代码和多种设备的配置。
-
-    当前实时程序使用 `config/mid360_recorded.yaml`，并启用点云和 IMU 输入。`mid360_live/src/livox_cloud_converter.cpp` 将 Livox 点云转换为 FAST-LIVO2 使用的格式。
-
-- `livox_ros_driver2/config/MID360s_config.json` 包含雷达与电脑的网络地址和端口示例。设备地址不同的时候，按下文“雷达网络”的方法复制并修改配置。
-
-`2026.11.26`：经过成员的测试，`FAST_LIOV2`普遍比`FAST_LIO`的精度更高，精度可达`±5mm`以内。但前者在实时定位任务中多次出现数据积累的情况，因此需要寻找触发原因以及更稳定的方案。
+驱动网络示例位于 `drivers/livox_ros_driver2/config/MID360s_config.json`。历史往返闭合误差不能代表全程绝对定位误差，当前文档不承诺毫米级定位精度。
 
 ### 1.3数据和编译产物的位置
 
-本仓库的 `Mid360` 文件夹保存源码和配置。下文示例将新录制的 bag 保存在 `F:\Visual_Studying\bags`，默认编译工作空间是 `F:\Visual_Studying\mid360_ws`。已有的 Ubuntu `~/bags` 数据仍可按原路径使用。实时定位日志和延迟记录默认保存在 Ubuntu 的 `~/.ros/log/` 下。
+主开发目录为 `F:\Visual_Studying\2027_Host_Computer\Mid360`。默认编译工作空间是仓库内的 `.workspaces/mid360`，该目录不进入 Git。下文示例将新录制的 bag 保存在 `F:\Visual_Studying\bags`，已有 Ubuntu `~/bags` 可继续使用。实时日志和延迟记录位于 Ubuntu 的 `~/.ros/log/`。
 
 如有需要，请自行更改配置地址。
 
@@ -98,7 +97,9 @@ cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/build_workspace.sh
 ```
 
-默认工作空间为仓库上一级目录下的 `mid360_ws`，例如 `/mnt/f/Visual_Studying/mid360_ws`，用于将编译产物保存在 F 盘。已有仓库可跳过上面的 `git clone`。编译需要一定时间和内存。需要指定其他路径时，在构建和运行的每个终端设置同一个变量，例如 `export MID360_WORKSPACE=~/my_mid360_ws`。减少并发可使用 `MID360_BUILD_JOBS=1 bash scripts/build_workspace.sh`。
+默认工作空间为 `/mnt/f/Visual_Studying/2027_Host_Computer/.workspaces/mid360`。已有仓库可跳过 `git clone`。构建脚本会检查源码链接，启动脚本会显示并检查实际使用的包路径。旧的 `/mnt/f/Visual_Studying/mid360_ws` 保留原状，不再默认使用。
+
+需要指定其他路径时，在构建和运行的每个终端设置同一个变量，例如 `export MID360_WORKSPACE=~/my_mid360_ws`。减少并发可使用 `MID360_BUILD_JOBS=1 bash scripts/build_workspace.sh`。更改算法源码后重新执行构建脚本。
 
 已有分开的工作空间也可使用 `MID360_LIVOX_WS`、`MID360_LIVO_WS` 和 `MID360_SDK_PREFIX` 指定路径。脚本默认 ROS 路径可用 `MID360_ROS_SETUP` 修改。工作空间必须包含与此仓库源码兼容的驱动、算法及转换节点。
 
@@ -112,10 +113,10 @@ bash scripts/build_workspace.sh
 
 Windows 和 WSL 需要允许相应网络流量。采用 WSL 镜像网络时，可在 Windows 用户目录的 `.wslconfig` 启用 `networkingMode=mirrored`，执行 `wsl --shutdown` 后重新打开 Ubuntu。防火墙应允许上述 UDP 端口以及实际雷达 IP。运行前使用 `ip -4 addr` 检查 Ubuntu 可见的网卡地址。关闭 LivoxViewer2 后启动驱动，避免同时争用设备或端口。
 
-默认网络配置在 `livox_ros_driver2/config/MID360s_config.json`。更换设备时，复制该文件并按实际情况修改 `host_ip` 和 `lidar_configs` 中的 `ip`，在启动驱动或实时程序的终端设置以下变量。无需修改仓库中的示例配置。
+默认网络配置在 `drivers/livox_ros_driver2/config/MID360s_config.json`。更换设备时，复制该文件并按实际情况修改 `host_ip` 和 `lidar_configs` 中的 `ip`，在启动驱动或实时程序的终端设置以下变量。无需修改仓库中的示例配置。
 
 ```bash
-cp /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/livox_ros_driver2/config/MID360s_config.json ~/mid360_network.json
+cp /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/drivers/livox_ros_driver2/config/MID360s_config.json ~/mid360_network.json
 nano ~/mid360_network.json
 export MID360_LIDAR_CONFIG=~/mid360_network.json
 ```
@@ -160,12 +161,15 @@ bash scripts/mid360_ros.sh inspect /mnt/f/Visual_Studying/bags/mid360_001
 
 ```bash
 cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
-bash scripts/mid360_ros.sh live --algorithm lio
-bash scripts/mid360_ros.sh live --algorithm livo2
+bash scripts/mid360_ros.sh live --algorithm fast_lio
+bash scripts/mid360_ros.sh live --algorithm fast_lio_weighted
+bash scripts/mid360_ros.sh live --algorithm fast_livo2
 bash scripts/mid360_ros.sh live --algorithm both
 ```
 
-三条命令分别运行 FAST-LIO、FAST-LIVO2 雷达＋IMU、两者同时运行。各算法以自己的首帧位置为原点，显示 X、Y、Z，单位为厘米，坐标轴由算法初始化确定。单独运行某个算法有助于减少计算负载。
+四条命令分别运行三个独立算法及两个基线算法的组合。`both` 始终表示 FAST-LIO 基线与 FAST-LIVO2。旧的 `lio`、`fastlio`、`livo2`、`fastlivo2` 选择名仍可使用。
+
+各算法以自己的首帧位置为原点，显示 X、Y、Z，单位为厘米，坐标轴由算法初始化确定。weighted 开始时需静止约 5 秒，并确认日志出现 `Static reference ready`。单独运行某个算法有助于减少计算负载。
 
 “最近更新”是程序收到最新定位消息的时间间隔。FAST-LIVO2 的“数据延迟”是最新 IMU 传感器时间戳减去定位结果对应的传感器时间戳，反映处理滞后。延迟达到 1 秒时会提示数据积压。它依赖两种消息使用可比较的传感器时间戳。运行日志和逐秒 `latency.csv` 保存在 `~/.ros/log/mid360_live_日期_时间_进程号/`。
 
@@ -187,18 +191,33 @@ cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh play /mnt/f/Visual_Studying/bags/mid360_001
 ```
 
-回放结束后，在终端 1 按 Ctrl+C。重新启动并选择 `lio` 或 `livo2` 可重复使用同一份输入。也可以使用 `replay-compare` 代替 `play`，播放器会先暂停，按空格开始。开始时静止几秒，给算法完成初始化。
+回放结束后，在终端 1 按 Ctrl+C。重新启动并选择其他算法可重复使用同一份输入。也可以使用 `replay-compare` 代替 `play`，播放器会先暂停，按空格开始。开始时静止几秒，给算法完成初始化。
 
-FAST-LIO 静态可信度实验使用两个终端，算法模式可以选择 `baseline` 或 `weighted`。
+只启动算法节点时使用 `run`，驱动或 bag 播放器单独启动。FAST-LIVO2 的 `run` 会同时启动所需的点云转换节点。
 
 ```bash
 # 终端 1
 cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
-bash scripts/mid360_ros.sh fastlio weighted
+bash scripts/mid360_ros.sh run fast_lio_weighted
 
 # 终端 2
 cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 bash scripts/mid360_ros.sh replay-compare /mnt/f/Visual_Studying/bags/mid360_001
 ```
 
-如需保存 FAST-LIO 输出，在回放前另开一个终端，运行 `bash scripts/mid360_ros.sh record-odom /mnt/f/Visual_Studying/bags/odom_weighted_001`，回放结束后按 Ctrl+C 保存。换用 `baseline` 并为输出指定新名称，即可使用同一份 bag 比较。静态可信度默认在开始约 5 秒内采样，采样期间雷达应保持静止。如果采样无效或帧数不足，程序会退回基线权重，请检查终端日志。
+如需保存单独启动的 FAST-LIO 输出，在回放前另开一个终端，运行 `bash scripts/mid360_ros.sh record-odom /mnt/f/Visual_Studying/bags/odom_weighted_001`。换用 `run fast_lio` 并为输出指定新名称，即可比较。旧命令 `fastlio baseline` 和 `fastlio weighted` 分别转到这两个包。实时坐标入口使用独立命名空间，话题映射见[算法说明](docs/ALGORITHMS.md)。
+
+直接使用 ROS 命令时，FAST-LIVO2 包名已从 `fast_livo` 改为 `fast_livo2`，例如 `ros2 run fast_livo2 fastlivo_mapping`。该命令需要外部提供配置、输入和点云转换，日常使用优先采用统一入口。
+
+## 7.开发验证
+
+```bash
+source /opt/ros/humble/setup.bash
+source ../.workspaces/mid360/install/setup.bash
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+cd ../.workspaces/mid360
+colcon test --packages-select fast_lio_weighted
+colcon test-result --verbose
+```
+
+命名约定和后续版本添加步骤见 [ALGORITHMS.md](docs/ALGORITHMS.md)。本次编译、单元测试和同输入回放结果见 [VALIDATION.md](docs/VALIDATION.md)。
