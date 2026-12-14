@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the existing LiDAR/IMU pipelines and show relative positions in cm."""
+"""Run the LiDAR/IMU pipelines and show relative position, bearing and heading."""
 
 import argparse
 from collections import deque
@@ -26,15 +26,56 @@ from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Imu
 
 
+def wrap_degrees(angle):
+    return (angle + 180.0) % 360.0 - 180.0
+
+
+def yaw_degrees(orientation):
+    """Return the horizontal heading of a quaternion, or None if undefined."""
+    values = (orientation.x, orientation.y, orientation.z, orientation.w)
+    if not all(math.isfinite(value) for value in values):
+        return None
+    norm = math.hypot(*values)
+    if not math.isfinite(norm) or norm == 0.0:
+        return None
+    x, y, z, w = (value / norm for value in values)
+    forward_x = 1.0 - 2.0 * (y * y + z * z)
+    forward_y = 2.0 * (x * y + w * z)
+    if math.hypot(forward_x, forward_y) < 1e-12:
+        return None
+    return wrap_degrees(math.degrees(math.atan2(forward_y, forward_x)))
+
+
 @dataclass
 class CoordinateState:
     origin: tuple = None
     position_cm: tuple = None
+    origin_yaw_deg: float = None
+    heading_deg: float = None
     frame: str = ""
     invalid: bool = False
     updated_at: float = None
     sensor_time: float = None
     received: deque = field(default_factory=lambda: deque(maxlen=1000))
+
+    @property
+    def horizontal_distance_cm(self):
+        if self.position_cm is None:
+            return None
+        return math.hypot(*self.position_cm[:2])
+
+    @property
+    def distance_cm(self):
+        if self.position_cm is None:
+            return None
+        return math.hypot(*self.position_cm)
+
+    @property
+    def bearing_deg(self):
+        if self.horizontal_distance_cm in (None, 0.0):
+            return None
+        x, y, _z = self.position_cm
+        return wrap_degrees(math.degrees(math.atan2(y, x)))
 
     def update(self, message, now):
         position = message.pose.pose.position
@@ -50,6 +91,11 @@ class CoordinateState:
             self.frame = message.header.frame_id
         self.position_cm = tuple((value - origin) * 100
                                  for value, origin in zip(values, self.origin))
+        yaw = yaw_degrees(message.pose.pose.orientation)
+        if yaw is not None and self.origin_yaw_deg is None:
+            self.origin_yaw_deg = yaw
+        self.heading_deg = (wrap_degrees(yaw - self.origin_yaw_deg)
+                            if yaw is not None else None)
         self.sensor_time = message.header.stamp.sec + message.header.stamp.nanosec * 1e-9
         self.updated_at = now
         self.received.append(now)
@@ -98,7 +144,7 @@ class CoordinateDisplay(Node):
         return self.latest_imu_time - state.sensor_time
 
     def lines(self, now):
-        lines = ["MID360S 实时坐标   单位 cm", ""]
+        lines = ["MID360S 实时坐标   距离 cm   角度 °", ""]
         for label, samples in self.inputs.items():
             age = now - samples[-1] if samples else math.inf
             rate = frequency(samples, now)
@@ -130,8 +176,16 @@ class CoordinateDisplay(Node):
             for index, axis in enumerate("XYZ"):
                 value = f"{values[index]:+12.2f}" if values is not None else "          --"
                 lines.append(f"  {axis}   {value} cm")
+            horizontal = (f"{state.horizontal_distance_cm:.2f}"
+                          if values is not None else "--")
+            distance = f"{state.distance_cm:.2f}" if values is not None else "--"
+            bearing = f"{state.bearing_deg:+.2f}°" if state.bearing_deg is not None else "--"
+            heading = f"{state.heading_deg:+.2f}°" if state.heading_deg is not None else "--"
+            lines.append(f"  水平距离   {horizontal} cm   距原点(3D)   {distance} cm")
+            lines.append(f"  方位角     {bearing}   朝向偏航     {heading}")
         lines.extend([
             "", "每套算法以各自首帧位置为原点，X/Y/Z 沿用算法初始化坐标轴。",
+            "方位角以 +X 为 0°，朝 +Y 为正。朝向偏航以首个有效姿态为 0°。",
         ])
         if "fast_lio_weighted" in self.states:
             lines.append("weighted 首次显示“更新中”后继续保持静止至少 5 秒，再开始移动。")
@@ -222,7 +276,8 @@ def mapper_command(name):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="实时显示相对首帧的 X/Y/Z，单位 cm")
+    parser = argparse.ArgumentParser(
+        description="实时显示相对首帧的 X/Y/Z、距离(cm)、方位角和朝向偏航(°)")
     parser.add_argument("legacy_algorithm", nargs="?", choices=CHOICES,
                         help=argparse.SUPPRESS)
     parser.add_argument("--algorithm", choices=CHOICES,
