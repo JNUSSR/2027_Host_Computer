@@ -65,6 +65,20 @@ bash scripts/mid360_ros.sh run fast_livo2_manual_map
 
 固定地图模式不再向地图插入新点。人工清理影响的是地图，实时扫描仍可能包含人或其他移动物体，并无动态物体检测保证。当前代码不会自动完成任意初始位姿重定位。先使用与建图一致的起点和朝向，并在实际场景验证坐标对齐。建图和定位的体素配置应一致，地图加载会检查体素尺寸。
 
+如需实时坐标显示，可明确指定地图文件。回放 bag 时加上 `--no-driver`，并保持硬件驱动关闭。
+
+```bash
+bash scripts/mid360_ros.sh live --algorithm fast_livo2_manual_map \
+  --fixed-map /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/clean.map
+```
+
+切回普通 `live --algorithm livo2` 时，启动器会隔离遗留的地图环境变量。若使用 `run` 或直接 ROS 命令，需要在同一终端清除地图设置后再运行常规建图。
+
+```bash
+unset LIVO_FIXED_MAP_INPUT LIVO_FIXED_MAP_OUTPUT LIVO_OBSERVATIONS_OUTPUT
+bash scripts/mid360_ros.sh run fast_livo2
+```
+
 ## 5. 可选人工权重
 
 ```bash

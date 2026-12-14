@@ -48,6 +48,10 @@ bash scripts/mid360_ros.sh live --algorithm fast_lio_weighted
 
 `run` 启动算法及所需转换节点，数据由独立驱动或 bag 提供。`live` 还负责驱动管理和坐标显示。`both` 保持 FAST-LIO 基线与 FAST-LIVO2 两算法组合。
 
+`live --algorithm fast_livo2` 和 `live --algorithm both` 默认实时建图，会清除传给基线算法的 `LIVO_FIXED_MAP_INPUT`、`LIVO_FIXED_MAP_OUTPUT` 和 `LIVO_OBSERVATIONS_OUTPUT`，避免继承同一终端之前的人工地图实验设置。人工地图及人工权重算法继续兼容这三个环境变量。`run` 和直接 ROS 启动方式仍按环境变量工作。
+
+单独运行 FAST-LIVO2 系列时，可用 `live --fixed-map /path/to/clean.map` 明确加载固定地图。此参数优先于环境变量，并关闭本次运行的地图及观测输出。界面显示实际地图模式和路径，运行目录中的 `run.json` 保存算法命令和生效的地图设置。固定地图模式仍需与建图地图对应的初始位姿。
+
 旧 `fastlio baseline|weighted` 命令保持可用。`live` 接受旧 `lio`、`fastlio`、`livo2` 和 `fastlivo2` 别名。直接 ROS 命令中的旧包名 `fast_livo` 需要改为 `fast_livo2`。
 
 | 实时算法 | 定位话题 |

@@ -175,6 +175,8 @@ bash scripts/mid360_ros.sh live --algorithm both
 
 前五条命令分别运行各自的算法包，`both` 表示 FAST-LIO 基线与 FAST-LIVO2 的组合。旧的 `lio`、`fastlio`、`livo2`、`fastlivo2` 选择名仍可使用。
 
+普通 `live --algorithm livo2` 会忽略终端遗留的地图输入和输出环境变量。固定地图定位可使用 `live --algorithm fast_livo2_manual_map --fixed-map /path/to/clean.map`，回放时再加 `--no-driver`。界面显示地图模式和文件路径，日志目录中的 `run.json` 保存实际启动设置。人工实验算法仍兼容原有地图环境变量，`run` 和直接 ROS 启动方式保持原有行为。
+
 固定地图模式需要使用地图对应的初始位姿。实时界面将各算法的首帧位置显示为零点，显示 X、Y、Z，单位为厘米，这与固定地图内部使用的地图坐标有所区别。FAST-LIO weighted 开始时需静止约 5 秒，并确认日志出现 `Static reference ready`。单独运行某个算法有助于减少计算负载。
 
 界面同时显示以下距离和角度，所有实时算法及 `both` 模式均适用。

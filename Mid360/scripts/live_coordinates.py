@@ -7,6 +7,7 @@ import csv
 from dataclasses import dataclass, field
 import fcntl
 from functools import partial
+import json
 import math
 import os
 from pathlib import Path
@@ -24,6 +25,28 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import Imu
+
+
+MAP_ENVIRONMENT_KEYS = (
+    "LIVO_FIXED_MAP_INPUT", "LIVO_FIXED_MAP_OUTPUT", "LIVO_OBSERVATIONS_OUTPUT",
+)
+MANUAL_MAP_ALGORITHMS = ("fast_livo2_manual_map", "fast_livo2_manual_weighted")
+
+
+def mapper_environment(name, environment, fixed_map=None):
+    result = dict(environment)
+    if name not in MANUAL_MAP_ALGORITHMS:
+        for key in MAP_ENVIRONMENT_KEYS:
+            result.pop(key, None)
+    if fixed_map is not None:
+        if ALGORITHMS[name].family != "livo2":
+            raise ValueError("--fixed-map requires a FAST-LIVO2 algorithm")
+        result["LIVO_FIXED_MAP_INPUT"] = str(fixed_map)
+        result.pop("LIVO_FIXED_MAP_OUTPUT", None)
+        result.pop("LIVO_OBSERVATIONS_OUTPUT", None)
+    if ALGORITHMS[name].family == "livo2":
+        result["LIVO_SENSOR_ODOM_TIME"] = "1"
+    return result
 
 
 def wrap_degrees(angle):
@@ -110,9 +133,10 @@ def frequency(samples, now):
 
 
 class CoordinateDisplay(Node):
-    def __init__(self, algorithms):
+    def __init__(self, algorithms, map_inputs=None):
         super().__init__("mid360_live_coordinates")
         self.states = {name: CoordinateState() for name in algorithms}
+        self.map_inputs = map_inputs or {}
         self.inputs = {"点云": deque(maxlen=1000), "IMU": deque(maxlen=1000)}
         self.latest_imu_time = None
         self.subscriptions_owned = []
@@ -152,6 +176,11 @@ class CoordinateDisplay(Node):
             lines.append(f"{label}输入   {status}")
         for name, state in self.states.items():
             lines.extend(["", ALGORITHMS[name].label])
+            if ALGORITHMS[name].family == "livo2":
+                map_input = getattr(self, "map_inputs", {}).get(name)
+                lines.append("地图模式   固定地图定位" if map_input else "地图模式   实时建图")
+                if map_input:
+                    lines.append(f"地图文件   {map_input}")
             age = now - state.updated_at if state.updated_at is not None else math.inf
             rate = frequency(state.received, now)
             if state.invalid:
@@ -198,17 +227,21 @@ class CoordinateDisplay(Node):
 
 
 class Processes:
-    def __init__(self, log_directory):
+    def __init__(self, log_directory, fixed_map=None):
         self.log_directory = log_directory
         self.children = []
+        self.fixed_map = fixed_map
         self.environment = dict(os.environ, OMP_WAIT_POLICY="PASSIVE", GOMP_SPINCOUNT="0")
 
     def start(self, name, command):
         log_path = self.log_directory / f"{name}.log"
         with log_path.open("w") as log:
-            environment = dict(self.environment)
-            if name in ALGORITHMS and ALGORITHMS[name].family == "livo2":
-                environment["LIVO_SENSOR_ODOM_TIME"] = "1"
+            if name in ALGORITHMS:
+                environment = mapper_environment(name, self.environment, self.fixed_map)
+            else:
+                environment = dict(self.environment)
+                for key in MAP_ENVIRONMENT_KEYS:
+                    environment.pop(key, None)
             process = subprocess.Popen(
                 command, stdout=log, stderr=subprocess.STDOUT,
                 env=environment, start_new_session=True,
@@ -283,12 +316,19 @@ def main():
     parser.add_argument("--algorithm", choices=CHOICES,
                         help="选择独立算法包，both 同时运行 FAST-LIO 基线与 FAST-LIVO2")
     parser.add_argument("--no-driver", action="store_true", help="使用已运行的驱动或外部数据源")
+    parser.add_argument("--fixed-map", type=Path, help="加载指定固定地图，仅适用于 FAST-LIVO2 系列")
     args = parser.parse_args()
     if args.algorithm is not None and args.legacy_algorithm is not None:
         parser.error("算法选择只能指定一次，请使用 --algorithm")
     selected = args.algorithm or args.legacy_algorithm or "both"
     algorithms = select_algorithms(selected)
     livo_algorithms = [name for name in algorithms if ALGORITHMS[name].family == "livo2"]
+    if args.fixed_map is not None:
+        if len(livo_algorithms) != len(algorithms):
+            parser.error("--fixed-map 仅适用于单独运行的 FAST-LIVO2 系列算法")
+        args.fixed_map = args.fixed_map.expanduser().resolve()
+        if not args.fixed_map.is_file():
+            parser.error(f"固定地图文件不存在 {args.fixed_map}")
     lock = open(f"/tmp/mid360-live-{os.getuid()}-{os.environ.get('ROS_DOMAIN_ID', '0')}.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -314,7 +354,29 @@ def main():
     log_directory = Path.home() / ".ros/log" / time.strftime("mid360_live_%Y%m%d_%H%M%S")
     log_directory = log_directory.with_name(f"{log_directory.name}_{os.getpid()}")
     log_directory.mkdir(parents=True)
-    processes = Processes(log_directory)
+    processes = Processes(log_directory, args.fixed_map)
+    mapper_environments = {
+        name: mapper_environment(name, processes.environment, args.fixed_map)
+        for name in algorithms
+    }
+    map_inputs = {
+        name: environment.get("LIVO_FIXED_MAP_INPUT")
+        for name, environment in mapper_environments.items()
+    }
+    configuration = {
+        "algorithms": {
+            name: {
+                "mode": "fixed_map" if map_inputs[name] else "mapping",
+                "map_environment": {
+                    key: environment[key] for key in MAP_ENVIRONMENT_KEYS if key in environment
+                },
+                "command": mapper_command(name),
+            }
+            for name, environment in mapper_environments.items()
+        },
+    }
+    (log_directory / "run.json").write_text(
+        json.dumps(configuration, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     display = None
     stopping = False
 
@@ -329,7 +391,7 @@ def main():
     result = 0
     diagnostics = None
     try:
-        display = CoordinateDisplay(algorithms)
+        display = CoordinateDisplay(algorithms, map_inputs)
         if livo_algorithms:
             diagnostics = (log_directory / "latency.csv").open("w", newline="")
             diagnostics_writer = csv.writer(diagnostics)
