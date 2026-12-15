@@ -8,6 +8,7 @@ Usage:
   bash mid360_ros.sh run fast_lio|fast_lio_weighted|fast_livo2|fast_livo2_manual_map|fast_livo2_manual_weighted [LAUNCH_ARGUMENTS...]
   bash mid360_ros.sh fastlio baseline|weighted
   bash mid360_ros.sh live [--algorithm fast_lio|fast_lio_weighted|fast_livo2|fast_livo2_manual_map|fast_livo2_manual_weighted|both] [--no-driver] [--fixed-map MAP_PATH]
+  bash mid360_ros.sh localize --config LOCALIZATION_YAML [--no-driver]
   bash mid360_ros.sh record-raw BAG_PATH
   bash mid360_ros.sh record-odom BAG_PATH
   bash mid360_ros.sh play BAG_PATH
@@ -68,6 +69,10 @@ case "$command" in
   live)
     shift
     exec python3 "$project_dir/scripts/live_coordinates.py" "$@"
+    ;;
+  localize)
+    shift
+    exec python3 "$project_dir/scripts/localize.py" "$@"
     ;;
   record-raw)
     [[ $# -ge 2 ]] || { usage; exit 2; }

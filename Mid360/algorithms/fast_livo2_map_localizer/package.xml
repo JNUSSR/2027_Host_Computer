@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>fast_livo2_map_localizer</name>
+  <version>0.1.0</version>
+  <description>Independent guarded map localization for FAST-LIVO2 odometry.</description>
+  <maintainer email="maintainer@example.com">MID360 workspace maintainer</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>pcl_conversions</depend>
+  <depend>eigen</depend>
+  <depend>libpcl-all-dev</depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

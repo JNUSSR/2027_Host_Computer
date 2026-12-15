@@ -11,6 +11,7 @@
 | `fast_livo2_ros2_src` | `algorithms/fast_livo2` | `fast_livo2` |
 | 人工地图实验 | `algorithms/fast_livo2_manual_map` | `fast_livo2_manual_map` |
 | 人工权重实验 | `algorithms/fast_livo2_manual_weighted` | `fast_livo2_manual_weighted` |
+| 独立地图定位 | `algorithms/fast_livo2_map_localizer` | `fast_livo2_map_localizer` |
 | `livox_ros_driver2` | `drivers/livox_ros_driver2` | 保留上游包名 |
 | `Livox-SDK2` | `third_party/livox_sdk2` | 非 ROS 包 |
 | `rpg_vikit_rational_polynomial` | `third_party/rpg_vikit_rational_polynomial` | 保留内部上游包名 |
@@ -34,6 +35,11 @@
 
 `fast_livo2` 日常入口使用 `config/mid360_recorded.yaml` 的雷达＋IMU 配置。`fast_livo2_manual_map` 负责人工清理地图，`fast_livo2_manual_weighted` 在相同地图能力上增加可选的人工可信区域加权。当前人工实验仅覆盖雷达＋IMU 模式。
 
+`fast_livo2_map_localizer` 是独立的外部 PCD 配准节点，读取普通 `fast_livo2` 的局部里程计和当前帧点云。
+它通过初始位姿配置、匹配质量门限和定位状态管理输出地图位姿，校正不反馈给 LIVO2。
+启动入口为 `localize --config`，使用方法见[独立地图定位说明](MAP_LOCALIZATION.md)。
+它不加入 `live --algorithm` 选择表，也不改变 `both`。
+
 ## 启动接口
 
 ```bash
@@ -44,6 +50,7 @@ bash scripts/mid360_ros.sh run fast_livo2
 bash scripts/mid360_ros.sh run fast_livo2_manual_map
 bash scripts/mid360_ros.sh run fast_livo2_manual_weighted
 bash scripts/mid360_ros.sh live --algorithm fast_lio_weighted
+bash scripts/mid360_ros.sh localize --config /path/to/localization.yaml
 ```
 
 `run` 启动算法及所需转换节点，数据由独立驱动或 bag 提供。`live` 还负责驱动管理和坐标显示。`both` 保持 FAST-LIO 基线与 FAST-LIVO2 两算法组合。

@@ -1,0 +1,173 @@
+# 独立地图定位
+
+## 当前用途
+
+`algorithms/fast_livo2_map_localizer/` 将现有 PCD 地图与成熟 FAST-LIVO2 的每帧点云进行配准。
+FAST-LIVO2 继续建立局部地图并输出连续里程计。外部节点维护地图与局部里程计之间的变换。
+配准失败不会将错误修正写回 FAST-LIVO2 的滤波器。
+
+这是实验功能。当前只支持已知大致起点和朝向的初始化，以及附近范围内的重新匹配。
+初始位置或朝向明显错误时，需要停止程序并修改配置。当前没有全局搜索，也没有人工权重功能。
+原有 `live --algorithm livo2`、人工 `.map` 分支和 weighted 分支保留。
+
+## 地图和初始位姿
+
+直接使用 CloudCompare 导出的 `retained.pcd`。对照实验可使用 `all.pcd`。
+这条流程不读取 `original.map` 或 `clean.map`，无需重新运行 `manual_map_tool build`。
+PCD 必须有有限的 XYZ 点，单位为米，保持原始地图坐标系。
+在 CloudCompare 中分割点时不要平移、旋转、缩放地图。
+
+配置中的初始位姿描述第一帧有效局部里程计时刻，IMU 机体在 PCD 地图中的位置与偏航角。
+XYZ 是地图绝对坐标，单位为米。Z 是 IMU 所在位置的高度，不能直接使用地面高度。
+`yaw_deg` 使用地图 +X 为零度，向 +Y 旋转为正。
+横滚和俯仰沿用重力对齐后的局部里程计。
+
+地图原点和朝向在建图时确定。在相近位置启动并不保证偏航相同。
+例如，相对建图起始方向转了 90 度，需要在配置中反映这个变化。
+不能仅凭“+X 朝室外”推断地图中的角度，先确认地图坐标轴和机器人机体坐标轴。
+
+## 准备配置
+
+以下命令在 Ubuntu 中执行，复制一份模板到仓库外的数据目录。
+
+```bash
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
+cp algorithms/fast_livo2_map_localizer/config/localization.yaml \
+    /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
+nano /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
+```
+
+先填写地图路径和四项初始位姿。下面的零值仅为格式示例，需要根据实际起点填写。
+
+```yaml
+/**:
+  ros__parameters:
+    map_pcd: retained.pcd
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw_deg: 0.0
+```
+
+地图相对路径以配置文件所在目录为基准。也可以填写 `/mnt/f/.../retained.pcd` 绝对路径。
+启动脚本要求显式填写四项初始位姿，并在启动驱动前检查配置、地图内容和几何数据。
+模板中其他阈值可以先保持默认。
+
+## 编译和启动
+
+当前电脑已经编译过此模块。其他机器第一次使用时，先安装依赖并编译。
+
+```bash
+sudo apt install python3-yaml ros-humble-diagnostic-msgs
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
+bash scripts/build_workspace.sh
+```
+
+实测启动命令如下。上电后保持雷达静止，等待 `TRACKING` 再移动。
+
+```bash
+bash scripts/mid360_ros.sh localize \
+  --config /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
+```
+
+此命令启动普通 FAST-LIVO2、外部地图定位节点、点云转换节点和必要的驱动。
+它会清除旧的 `LIVO_FIXED_MAP_INPUT`、`LIVO_FIXED_MAP_OUTPUT`、`LIVO_OBSERVATIONS_OUTPUT`。
+同一 ROS domain 的 `live` 和 `localize` 共用运行锁，请先退出上一次实时程序。
+首次地图加载和法向量计算可能需要一些时间，完成前不会启动雷达驱动。
+
+使用 bag 时，在终端一运行下面的命令。
+
+```bash
+bash scripts/mid360_ros.sh localize \
+  --config /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml \
+  --no-driver
+```
+
+然后在终端二播放 bag。
+
+```bash
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
+bash scripts/mid360_ros.sh play \
+  /mnt/f/Visual_Studying/mid360_data/bags/mid360_20261214_a
+```
+
+回放前将初始位姿设置为录制这份 bag 时的起点和方向。
+每次重新播放 bag 前重启 `localize`。时间戳倒退时节点会进入 `ERROR`，防止混用两次里程计坐标系。
+
+## 显示和状态
+
+屏幕中的“地图绝对位置”沿用 PCD 地图坐标，不会将首帧重新置零。
+“本次启动的局部位移”是普通 LIVO2 相对本次起点的位移，两者含义不同。
+
+| 状态 | 含义 |
+| --- | --- |
+| `INITIALIZING` | 等待数据或连续匹配确认，地图位置无效。 |
+| `TRACKING` | 匹配检查通过，可以发布有效地图位置。 |
+| `LOST` | 匹配失败、结果过期或数据中断，停止发布地图位置。局部里程计继续运行。 |
+| `ERROR` | 输入坐标系变化、时间戳倒退或程序异常，需要排查后重启。 |
+
+定位在初始化和丢失恢复时，均要求连续三次满足一致性条件。
+单次配准不通过会立即使地图定位无效。连续一秒没有新接受的配准结果也会失效。
+恢复搜索以最后可信变换为基准，不能处理任意位置的重新放置。
+
+| 拒绝原因 | 排查方向 |
+| --- | --- |
+| `no_local_map` | 初始位置附近没有足够地图，检查起点坐标。 |
+| `low_inlier_ratio` / `too_few_inliers` | 当前点云与地图重合不足，检查地图、起点和遮挡。 |
+| `large_residual` | 匹配误差过大。 |
+| `weak_geometry` | 当前可见平面不能充分约束六自由度，尝试同时看见不同朝向的墙面、地面和门框。 |
+| `correction_too_large` | 候选修正超过初始或跟踪门限，检查配置和失配。 |
+| `registration_result_stale` | 配准处理或数据积压超过时限，查看处理耗时。 |
+| `upstream_data_lag` | 最新原始 IMU 时间比局部里程计超前一秒以上，处理链存在积压。 |
+| `cloud_odometry_not_synchronized` | 点云和里程计缺少相同传感器时间戳，检查是否使用本仓库重新编译后的普通 LIVO2。 |
+| `odometry_reset_restart_required` | 里程计时戳倒退或坐标系变化，需要重启整个流程。 |
+
+## 默认检查
+
+两级 PCL GICP 的体素分辨率为 0.35 m 和 0.12 m。
+只取机体附近 0.3 至 15 m 的当前帧点云，最多每秒配准两次。
+等待处理的点云只有最新一帧，配准线程与 ROS 接收线程独立。
+点云与里程计必须具有相同的传感器时间戳，重复点云不会增加初始化确认次数。
+
+质量门限包括至少 100 个内点、内点比例至少 0.25、最近邻距离均方根不超过 0.12 m。
+六自由度点到平面信息矩阵按均方根力臂归一化后，最小与最大特征值比至少为 0.001。
+这是局部几何条件检查，不能证明匹配位置一定正确。
+
+初始化修正相对配置先验最多 1 m、20 度。
+跟踪和附近恢复修正相对最后可信变换最多 0.3 m、5 度。
+横滚俯仰方向变化门限为 3 度。平移门限在当前机体位置处计算。
+连续确认时，相邻候选变换在当前机体位置处最多相差 0.08 m、2 度。
+以上参数是待实测验证的初始值。结构重复的区域可能出现满足门限的错误匹配。
+
+## 话题和日志
+
+| 项目 | 内容 |
+| --- | --- |
+| `/mid360_live/fastlivo2/odom` | 普通 LIVO2 局部里程计。 |
+| `/mid360_localization/map_pose` | `geometry_msgs/PoseStamped`，仅定位有效时发布，坐标系为 `map`，使用传感器时间戳。 |
+| `/mid360_localization/status` | `diagnostic_msgs/DiagnosticArray`，状态、原因、质量指标及处理耗时。 |
+
+下游程序必须同时检查状态与消息新鲜度，不能在丢失后一直使用上一次地图位置。
+本模块没有自动接入底盘控制。
+
+每次运行生成独立日志目录，默认位于 Ubuntu 的 `~/.ros/log/mid360_localize_*`。
+需要直接保存在 F 盘时，添加以下参数。
+
+```bash
+--log-root /mnt/f/Visual_Studying/mid360_data/localization_runs
+```
+
+日志包括 `requested.yaml`、`effective.yaml`、带地图 SHA256 的 `run.json`、
+普通里程计的 `local_trajectory.csv`、有效地图位置的 `map_trajectory.csv`、
+每次尝试的 `matches.csv`、状态变化的 `state_changes.csv`，以及各进程标准输出。
+轨迹不会因为下一次运行而覆盖。
+`mid360_data` 在仓库外，正常提交仓库不会包含这些地图和日志。
+
+## 验证边界
+
+本轮测试结果、运行耗时和未完成的严格回归条件见[验证记录](MAP_LOCALIZATION_VALIDATION.md)。
+
+自动测试覆盖位姿初始化、连续确认、错误校正拒绝、丢失、恢复、过期和里程计重启。
+真实 bag 回放只能验证链路与回归。建图和验证使用同一份 bag 时，不能据此推断独立实测精度。
+下一轮实测应录制独立新 bag，同时记录真实起点、方向和若干测量位置，再比较 `all.pcd` 与 `retained.pcd`。

@@ -4,7 +4,7 @@
 
 作者：Leon Yeung（2025级杨逸朗）
 
-最后更新时间：2026.12.14 22:00
+最后更新时间：2026.12.15 15:07
 
 #纯手写，无 AI
 
@@ -47,11 +47,11 @@ Ctrl+C 退出
 
 ```bash
 # 单独运行 FAST-LIO 原版
-bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live --algorithm lio
+bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live --algorithm fast_lio
 ```
 ```bash
 # 单独运行 FAST-LIVO2 雷达＋IMU
-bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live --algorithm livo2
+bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live --algorithm fast_livo2
 ```
 ```bash
 # 同时运行两套算法
@@ -136,3 +136,36 @@ ros2 run fast_livo2_manual_map manual_map_tool build \
   /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/retained.pcd \
   /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/clean.map
 ```
+##
+
+### 5.播放旧 bag 测试实时定位
+
+```bash
+# 终端1 - 运行定位脚本
+# 单独运行 FAST-LIVO2 雷达＋IMU
+bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live \
+  --algorithm fast_livo2 \
+  --no-driver
+
+# 使用指定建图实时定位
+bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live \
+  --algorithm fast_livo2_manual_map \
+  --fixed-map /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/clean.map \
+  --no-driver
+```
+
+`--no-driver`表示不使用驱动，不接收新数据
+
+```bash
+# 终端2 - 播放bag
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
+
+#旧 bag 的目录
+bash scripts/mid360_ros.sh play /mnt/f/Visual_Studying/mid360_data/bags/mid360_20261214_a
+
+# 自动退出
+```
+
+
+
+

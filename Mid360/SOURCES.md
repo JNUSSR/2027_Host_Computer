@@ -8,6 +8,7 @@
 | algorithms/fast_lio_weighted | 同上，由原 fast_lio_comparison 完整拆出，保留本地自动静态可信度算法。 |
 | algorithms/fast_lio/include/ikd-Tree 与 algorithms/fast_lio_weighted/include/ikd-Tree | https://github.com/hku-mars/ikd-Tree ，e2e3f4e9d3b95a9e66b1ba83dc98d4a05ed8a3c4，fast_lio 分支 |
 | algorithms/fast_livo2 | https://github.com/U-AMC/FAST-LIVO2-ROS2 ，a09599a288c56b832114d7ad9e898248a4111d9e。该项目基于 HKU MARS Lab 的 FAST-LIVO2。 |
+| algorithms/fast_livo2_map_localizer | 本仓库新增的独立 ROS 2 地图定位模块，配准依赖系统 PCL 的 GICP 实现。 |
 | drivers/livox_ros_driver2 | https://github.com/Livox-SDK/livox_ros_driver2 ，21445540f0d100dc86a7e6df312dd70bbdb4afdf |
 | third_party/livox_sdk2 | https://github.com/Livox-SDK/Livox-SDK2 ，c0796f04c143143899c87a773d9f6b7136453c0b |
 | third_party/rpg_vikit_rational_polynomial | https://github.com/U-AMC/rpg_vikit_rational_polynomial ，6f213c7fe6be1aff1fc79c7bd6103e3e9bc4a02d |
