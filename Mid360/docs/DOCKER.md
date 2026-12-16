@@ -4,7 +4,9 @@
 
 首版镜像保留为 Private，供获授权的队友使用。源码和部署文件在 [2027_Host_Computer](https://github.com/JNUSSR/2027_Host_Computer)，镜像在 [团队 Packages](https://github.com/orgs/JNUSSR/packages)。实际程序在使用者自己的电脑或车载上位机上运行。
 
-下载者需要对 `mid360` 包具有 Read 或更高权限。组织成员身份本身不能保证有下载权限，维护者应在包设置的 Manage access 中确认用户或团队权限。若已启用 Inherit access from source repository，则按关联仓库的权限管理。
+下载者需要对 `mid360` 包具有 Read 或更高权限。当前已启用 Inherit access from source repository，按关联仓库的权限管理。2026 年 12 月 16 日检查时，API 可见的 30 位 JNUSSR 组织成员均为该仓库的协作者，具有读取权限。以后新增成员时仍需确认仓库或包权限，组织成员身份本身不能保证有下载权限。
+
+首版已通过镜像自检、35 项现有测试、五种算法的本机录包回放及实时面板回放检查，具体环境和验证范围见 [Docker 验证记录](DOCKER_VALIDATION.md)。
 
 ## 1. 首次准备
 
