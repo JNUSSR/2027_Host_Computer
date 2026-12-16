@@ -1,4 +1,28 @@
-# 2027 上位机
+<div align="center">
+
+<h1>暨南大学 SSR 战队 · 2027赛季 Robocon 上位机仓库</h1>
+
+<p>
+  <a href="#系统数据流"><img src="https://img.shields.io/badge/Status-Developing-2ea44f?style=flat" alt="Status Developing"></a>
+  <a href="https://github.com/JNUSSR"><img src="https://img.shields.io/badge/Team-JNUSSR-e67e22?style=flat" alt="Team JNUSSR"></a>
+  <a href="#目录"><img src="https://img.shields.io/badge/Season-2027-8250df?style=flat" alt="Season 2027"></a>
+  <a href="Mid360/README.md"><img src="https://img.shields.io/badge/ROS_2-Humble-22314e?style=flat&logo=ros&logoColor=white" alt="ROS 2 Humble"></a>
+</p>
+
+<p>
+  <a href="Mid360/README.md"><img src="https://img.shields.io/badge/Ubuntu-22.04-E95420?style=flat&logo=ubuntu&logoColor=white" alt="Ubuntu 22.04"></a>
+  <a href="Mid360/README.md"><img src="https://img.shields.io/badge/C%2B%2B-00599C?style=flat&logo=cplusplus&logoColor=white" alt="C++"></a>
+  <a href="RhinoPi/README.md"><img src="https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white" alt="Python"></a>
+  <a href="Mid360/docs/DOCKER.md"><img src="https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white" alt="Docker"></a>
+</p>
+
+<p>
+  <a href="#目录">目录</a> ·
+  <a href="#系统数据流">系统数据流</a> ·
+  <a href="#使用说明">使用说明</a>
+</p>
+
+</div>
 
 本仓库存放 2027 赛季小车的上位机相关代码，主要包括 MID-360 雷达数据采集与定位，以及 Rhino Pi 上运行的底盘控制程序。
 
@@ -31,9 +55,10 @@ STM32 底盘控制器 → 舵轮
 ## 使用说明
 
 - 雷达环境安装、网络配置、编译、录包、回放和定位步骤见 [`Mid360/README.md`](Mid360/README.md)。
+- Docker 镜像下载、首次部署、录包回放及版本更新见 [Docker 使用说明](Mid360/docs/DOCKER.md)。
 - Rhino Pi 与 STM32 的 USB CDC 接线、指令帧和低速测试见 [`RhinoPi/README.md`](RhinoPi/README.md)。
 - 第三方源码来源及许可证说明见 [`Mid360/SOURCES.md`](Mid360/SOURCES.md)。
-- 三个独立算法包、后续扩展命名及旧命令迁移见 [`Mid360/docs/ALGORITHMS.md`](Mid360/docs/ALGORITHMS.md)。
+- 独立算法包、后续扩展命名及旧命令迁移见 [`Mid360/docs/ALGORITHMS.md`](Mid360/docs/ALGORITHMS.md)。
 
 克隆仓库后，可分别按对应目录的说明安装和运行程序：
 
