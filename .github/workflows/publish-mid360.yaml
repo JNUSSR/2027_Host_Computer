@@ -54,7 +54,14 @@ jobs:
             done
             return 1
           }
-          publish_image_tag "$IMAGE:$VERSION"
-          publish_image_tag "$IMAGE:sha-${GITHUB_SHA:0:12}"
-          docker image inspect "$IMAGE:$VERSION" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
+          if ! { publish_image_tag "$IMAGE:$VERSION" && publish_image_tag "$IMAGE:sha-${GITHUB_SHA:0:12}"; }; then
+            echo "Retrying publication with the BuildKit registry exporter"
+            docker buildx build --platform linux/amd64 --build-arg MID360_BUILD_JOBS=2 \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --tag "$IMAGE:$VERSION" --tag "$IMAGE:sha-${GITHUB_SHA:0:12}" \
+              --provenance=false --push Mid360
+          fi
+          docker buildx imagetools inspect "$IMAGE:$VERSION" >> "$GITHUB_STEP_SUMMARY"
           printf '\nImage `%s:%s`\nSource `%s`\n' "$IMAGE" "$VERSION" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
