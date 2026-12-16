@@ -2,11 +2,21 @@
 
 首版镜像为 `ghcr.io/jnussr/mid360:0.1.0-preview.1`，平台为 `linux/amd64`。镜像包含 ROS 2 Humble、Livox SDK、ROS 2 驱动、五个定位算法、外部地图定位节点及现有命令行脚本。
 
-镜像公开发布后可以直接下载。源码和部署文件在 [2027_Host_Computer](https://github.com/JNUSSR/2027_Host_Computer)，镜像在 [团队 Packages](https://github.com/orgs/JNUSSR/packages)。实际程序在使用者自己的电脑或车载上位机上运行。
+首版镜像保留为 Private，供获授权的队友使用。源码和部署文件在 [2027_Host_Computer](https://github.com/JNUSSR/2027_Host_Computer)，镜像在 [团队 Packages](https://github.com/orgs/JNUSSR/packages)。实际程序在使用者自己的电脑或车载上位机上运行。
+
+下载者需要对 `mid360` 包具有 Read 或更高权限。组织成员身份本身不能保证有下载权限，维护者应在包设置的 Manage access 中确认用户或团队权限。若已启用 Inherit access from source repository，则按关联仓库的权限管理。
 
 ## 1. 首次准备
 
 以下命令在 Ubuntu 或其他 Linux 的 Bash 终端执行。Windows 使用 Docker Desktop 时，先启动 Docker Desktop，并启用当前 WSL Ubuntu 的集成。使用 `docker version` 确认 Client 和 Server 都可连接，使用 `docker compose version` 确认 Compose 可用。
+
+首次下载私有镜像前，用自己的 GitHub 用户名登录。密码提示处输入带 `read:packages` 权限的 Personal access token (classic)，无需提供写入权限。若组织使用 SSO，还需为令牌授权该组织。令牌不要写进源码、`.env` 或分享给其他队友。
+
+```bash
+docker login ghcr.io -u <自己的GitHub用户名>
+```
+
+登录成功后执行以下命令。后续更新通常可以复用 Docker 保存的登录信息。
 
 ```bash
 git clone https://github.com/JNUSSR/2027_Host_Computer.git
@@ -140,6 +150,6 @@ docker run --rm --init \
 
 维护者在 GitHub Actions 中手动运行 `Publish Mid360 image`，填写版本号。工作流编译镜像、执行包和共享库检查、运行现有测试，通过后才发布镜像。
 
-工作流使用仓库提供的 `GITHUB_TOKEN`，需要 `contents: read` 与 `packages: write`。无需把个人访问令牌写进仓库。首次发布后在包设置中将可见性设为 Public，并用未登录的客户端验证下载。
+工作流使用仓库提供的 `GITHUB_TOKEN`，需要 `contents: read` 与 `packages: write`。无需把个人访问令牌写进仓库。当前采用私有发布，维护者在包设置中确认目标用户或团队具有 Read 权限，再由队友登录 GHCR 验证下载。若以后改为公开发布，需要组织策略允许 Public，并用未登录的客户端验证下载。
 
 发布后还需重新拉取镜像，检查摘要并进行本地回放验证。源码、镜像中不包含个人录包、地图和日志。真实雷达和车载设备的验证状态单独记录。
