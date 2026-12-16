@@ -44,6 +44,10 @@ if [[ "$command" == fastlio ]]; then
   command=run
 fi
 case "$command" in
+  help|-h|--help)
+    usage
+    exit 0
+    ;;
   driver)
     python3 "$project_dir/scripts/check_workspace.py" "livox_ros_driver2=$livox_ws"
     exec ros2 launch livox_ros_driver2 msg_MID360s_launch.py

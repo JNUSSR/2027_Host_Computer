@@ -1,0 +1,30 @@
+name: mid360
+services:
+  mid360:
+    image: ${MID360_IMAGE:-ghcr.io/jnussr/mid360:0.1.0-preview.1}
+    platform: linux/amd64
+    network_mode: host
+    init: true
+    stdin_open: true
+    tty: true
+    stop_grace_period: 20s
+    environment:
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      ROS_LOCALHOST_ONLY: ${ROS_LOCALHOST_ONLY:-1}
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      MID360_LIDAR_CONFIG: /config/lidar.json
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - type: bind
+        source: ${MID360_DATA_DIR:-./data}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MID360_CONFIG_DIR:-./config}
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["live", "--algorithm", "fast_livo2"]

@@ -14,3 +14,5 @@
 | third_party/rpg_vikit_rational_polynomial | https://github.com/U-AMC/rpg_vikit_rational_polynomial ，6f213c7fe6be1aff1fc79c7bd6103e3e9bc4a02d |
 
 ikd-Tree 的上述分支快照没有单独的许可证文件，目录中的原始说明予以保留。Vikit 的上游 README 声明仅供教育和研究使用，使用前请阅读该说明和各项目的许可证。各组件的许可条款各自适用。
+
+Docker 兼容构建为 FAST-LIVO2 系列及 Vikit 增加了可选的通用 x86-64 编译参数。Vikit 的 patch_score.h 中 SSSE3 实现改为依据 __SSSE3__ 宏选择，通用构建使用标量实现。以上补丁及原有许可证随镜像源码保留。

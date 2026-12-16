@@ -3,3 +3,7 @@ Mid360/scripts/*.py text eol=lf
 Mid360/tests/*.py text eol=lf
 Mid360/algorithms/*/launch/*.py text eol=lf
 Mid360/integration/*/launch/*.py text eol=lf
+Mid360/docker/*.sh text eol=lf
+Mid360/Dockerfile text eol=lf
+Mid360/compose.yaml text eol=lf
+.github/workflows/*.yaml text eol=lf

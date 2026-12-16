@@ -16,3 +16,8 @@ venv/
 *.tmp
 /tmp/
 /.workspaces/
+
+# Docker runtime data and machine-specific settings
+/Mid360/data/
+/Mid360/.env
+/Mid360/config/lidar.json

@@ -8,6 +8,8 @@
 
 各项目来源与许可信息见 [SOURCES.md](SOURCES.md)。
 
+Docker 镜像、首次部署、录包回放与版本更新见 [Docker 使用说明](docs/DOCKER.md)。
+
 上位机整体结构见仓库根目录 [README](../README.md)。Rhino Pi 到 STM32 的 USB CDC 底盘速度测试程序见 [RhinoPi 使用说明](../RhinoPi/README.md)。
 
 ## 1.目录结构

@@ -54,4 +54,5 @@ colcon build --base-paths "$workspace/src" --executor sequential \
   --cmake-args -DCMAKE_BUILD_TYPE=Release -DROS_EDITION=ROS2 -DDISTRO_ROS=humble \
   "-DLIVOX_LIDAR_SDK_LIBRARY=$sdk_prefix/lib/liblivox_lidar_sdk_shared.so" \
   "-DLIVOX_LIDAR_SDK_INCLUDE_DIR=$sdk_prefix/include" \
-  "-Dvikit_common_DIR=$workspace/build/vikit_common"
+  "-Dvikit_common_DIR=$workspace/build/vikit_common" \
+  "-DMID360_PORTABLE_BUILD=${MID360_PORTABLE_BUILD:-OFF}"
