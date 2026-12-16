@@ -160,7 +160,7 @@ sudo apt update
 sudo apt install -y git cmake build-essential python3-colcon-common-extensions \
   libapr1-dev libeigen3-dev libopencv-dev libfmt-dev libboost-all-dev libpcl-dev \
   ros-humble-pcl-ros ros-humble-pcl-conversions ros-humble-cv-bridge \
-  ros-humble-image-transport ros-humble-sophus ros-humble-cmake-modules \
+  ros-humble-image-transport ros-humble-sophus ros-humble-eigen3-cmake-module \
   ros-humble-rmw-cyclonedds-cpp ros-humble-rosbag2 ros-humble-diagnostic-msgs python3-yaml
 git clone https://github.com/JNUSSR/2027_Host_Computer.git /mnt/f/Visual_Studying/2027_Host_Computer
 cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360

@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates cmake git \
       libapr1-dev libboost-all-dev libeigen3-dev libfmt-dev libopencv-dev libpcl-dev \
       python3-colcon-common-extensions python3-yaml \
-      ros-humble-ament-cmake-auto ros-humble-cmake-modules ros-humble-cv-bridge \
+      ros-humble-ament-cmake-auto ros-humble-eigen3-cmake-module ros-humble-cv-bridge \
       ros-humble-diagnostic-msgs ros-humble-image-transport \
       ros-humble-pcl-conversions ros-humble-pcl-ros \
       ros-humble-rmw-cyclonedds-cpp ros-humble-rosbag2 \
