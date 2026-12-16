@@ -37,7 +37,7 @@ class LocalizationTests(unittest.TestCase):
 
     def test_reject_bad_config(self):
         for key, value in (("rate", math.nan), ("min_inliers", 2),
-                           ("fine_leaf", 1.0), ("timeout", True),
+                           ("fine_leaf_cm", 100.0), ("timeout", True),
                            ("map_pcd", "missing.pcd"), ("unexpected", 1)):
             with self.subTest(key=key):
                 old = dict(self.parameters)
@@ -53,11 +53,30 @@ class LocalizationTests(unittest.TestCase):
             self.load()
 
     def test_integer_written_for_double_is_normalized(self):
-        self.parameters["initial_pose"]["x"] = 1
+        self.parameters["initial_pose"]["x_cm"] = 1
         self.parameters["rate"] = 2
         loaded = self.load()
-        self.assertIsInstance(loaded["initial_pose.x"], float)
+        self.assertIsInstance(loaded["initial_pose.x_cm"], float)
         self.assertIsInstance(loaded["rate"], float)
+
+    def test_centimeter_config_keeps_values_and_rejects_meter_keys(self):
+        self.parameters["initial_pose"].update(x_cm=105.80, y_cm=-50.20, z_cm=1.20)
+        loaded = self.load()
+        self.assertEqual(loaded["initial_pose.x_cm"], 105.80)
+        self.assertEqual(loaded["initial_pose.y_cm"], -50.20)
+        self.assertEqual(loaded["fine_leaf_cm"], 12.00)
+        self.parameters["initial_pose"]["x"] = 1.058
+        with self.assertRaisesRegex(ValueError, "旧配置使用米"):
+            self.load()
+
+    def test_config_yaml_retains_two_decimals_and_small_thresholds(self):
+        self.parameters["initial_pose"]["x_cm"] = 105.80
+        text = self.module.config_yaml(self.values)
+        self.assertIn("x_cm: 105.80", text)
+        self.assertIn("y_cm: 0.00", text)
+        self.assertIn("fine_leaf_cm: 12.00", text)
+        self.assertEqual(self.yaml.safe_load(text)["/**"]["ros__parameters"]
+                         ["min_geometry_ratio"], 0.001)
 
     def test_absolute_pose_display_and_loss(self):
         import rclpy
@@ -69,16 +88,22 @@ class LocalizationTests(unittest.TestCase):
             message = DiagnosticArray()
             status = DiagnosticStatus(name="mid360_map_localization")
             status.values = [KeyValue(key="state", value="TRACKING")]
+            status.values.append(KeyValue(key="rmse_cm", value="4.66"))
             message.status = [status]
             pose = PoseStamped()
             pose.header.frame_id = "map"
-            pose.pose.position.x = 12.5
+            pose.pose.position.x = 1.058
+            pose.pose.position.y = -0.502
+            pose.pose.position.z = 0.012
             pose.pose.orientation.w = 1.0
             with patch("localize.time.monotonic", return_value=10):
                 display.receive_status(message)
                 display.receive_pose(pose)
             self.assertTrue(display.map_valid(10.1))
-            self.assertTrue(any("+12.500" in line for line in display.lines(10.1)))
+            lines = display.lines(10.1)
+            self.assertIn("地图绝对位置   X +105.80   Y -50.20   Z +1.20 cm", lines)
+            self.assertIn("残差 cm    4.66", lines)
+            self.assertAlmostEqual(display.map_pose.pose.position.x, 1.058)
             self.assertFalse(display.map_valid(11.1))
             status.values[0].value = "LOST"
             display.receive_status(message)

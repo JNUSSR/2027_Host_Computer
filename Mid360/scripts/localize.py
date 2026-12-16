@@ -30,6 +30,18 @@ from live_coordinates import CoordinateState, Processes, mapper_command, yaw_deg
 TEMPLATE = PROJECT / "algorithms/fast_livo2_map_localizer/config/localization.yaml"
 
 
+def config_yaml(document):
+    class ConfigDumper(yaml.SafeDumper):
+        pass
+
+    def represent_float(dumper, value):
+        text = f"{value:.2f}" if value == round(value, 2) else repr(value)
+        return dumper.represent_scalar("tag:yaml.org,2002:float", text)
+
+    ConfigDumper.add_representer(float, represent_float)
+    return yaml.dump(document, Dumper=ConfigDumper, sort_keys=False, allow_unicode=True)
+
+
 def flatten(values, prefix=""):
     result = {}
     for key, value in values.items():
@@ -61,9 +73,16 @@ def load_config(path):
     with TEMPLATE.open(encoding="utf-8") as file:
         defaults = flatten(yaml.safe_load(file)["/**"]["ros__parameters"])
     requested = flatten(parameters)
+    legacy = {"initial_pose.x", "initial_pose.y", "initial_pose.z",
+              "fine_leaf", "coarse_leaf", "min_range", "max_range",
+              "coarse_distance", "fine_distance", "inlier_distance", "max_rmse",
+              "initial_translation", "tracking_translation", "consistency_translation"}
+    if requested.keys() & legacy:
+        raise ValueError("旧配置使用米，请将位置和距离数值乘以 100，并给参数名加上 _cm")
     if not all(name in requested for name in
-               ("initial_pose.x", "initial_pose.y", "initial_pose.z", "initial_pose.yaw_deg")):
-        raise ValueError("请显式填写 initial_pose 的 x、y、z 和 yaw_deg")
+               ("initial_pose.x_cm", "initial_pose.y_cm", "initial_pose.z_cm",
+                "initial_pose.yaw_deg")):
+        raise ValueError("请显式填写 initial_pose 的 x_cm、y_cm、z_cm 和 yaw_deg")
     unknown = requested.keys() - defaults.keys()
     if unknown:
         raise ValueError(f"未知配置项 {', '.join(sorted(unknown))}")
@@ -88,11 +107,11 @@ def load_config(path):
             values[name] = float(value)
         if name.startswith("initial_pose."):
             continue
-        if value < 0 or (value == 0 and name != "min_range"):
+        if value < 0 or (value == 0 and name != "min_range_cm"):
             raise ValueError(f"{name} 超出范围")
-    if (values["max_range"] <= values["min_range"]
-            or values["fine_leaf"] > values["coarse_leaf"]
-            or values["fine_distance"] > values["coarse_distance"]
+    if (values["max_range_cm"] <= values["min_range_cm"]
+            or values["fine_leaf_cm"] > values["coarse_leaf_cm"]
+            or values["fine_distance_cm"] > values["coarse_distance_cm"]
             or values["min_inlier_ratio"] > 1 or values["min_geometry_ratio"] > 1
             or values["min_inliers"] < 20 or values["rate"] > 20
             or any(values[key] > 180 for key in
@@ -156,7 +175,8 @@ class LocalizationDisplay(Node):
         if self.map_valid(now):
             p = self.map_pose.pose.position
             yaw = yaw_degrees(self.map_pose.pose.orientation)
-            lines += [f"地图绝对位置   X {p.x:+.3f}   Y {p.y:+.3f}   Z {p.z:+.3f} m",
+            lines += [f"地图绝对位置   X {p.x * 100:+.2f}   Y {p.y * 100:+.2f}"
+                      f"   Z {p.z * 100:+.2f} cm",
                       f"地图偏航       {yaw:+.2f} 度"]
         else:
             lines.append("地图位置无效，等待初始化或重新匹配")
@@ -167,7 +187,7 @@ class LocalizationDisplay(Node):
             lines += ["", f"本次启动的局部位移   X {x:+.2f}   Y {y:+.2f}   Z {z:+.2f} cm",
                       f"局部里程计最近更新   {age:.2f} s 前"]
         lines += ["", f"匹配比例   {self.status.get('inlier_ratio', '--')}",
-                  f"残差 m     {self.status.get('rmse_m', '--')}",
+                  f"残差 cm    {self.status.get('rmse_cm', '--')}",
                   f"几何指标   {self.status.get('geometry_ratio', '--')}",
                   f"处理 ms    {self.status.get('processing_ms', '--')}",
                   f"数据延迟 s {self.status.get('sensor_lag_s', '--')}",
@@ -204,8 +224,8 @@ def main():
     directory.mkdir(parents=True, exist_ok=False)
     parameters["log_directory"] = str(directory)
     effective = directory / "effective.yaml"
-    effective.write_text(yaml.safe_dump({"/**": {"ros__parameters": parameters}},
-                                       sort_keys=False), encoding="utf-8")
+    effective.write_text(config_yaml({"/**": {"ros__parameters": parameters}}),
+                         encoding="utf-8")
     shutil.copyfile(args.config, directory / "requested.yaml")
     digest = hashlib.sha256()
     with Path(parameters["map_pcd"]).open("rb") as file:
@@ -218,6 +238,8 @@ def main():
         "map_sha256": digest.hexdigest(), "map_bytes": Path(parameters["map_pcd"]).stat().st_size,
         "mapper": mapper_command("fast_livo2"), "localizer": localizer_command,
         "initial_pose_reference": "IMU body at first valid odometry sensor timestamp",
+        "config_length_unit": "cm", "trajectory_position_unit": "cm",
+        "ros_position_unit": "m",
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     processes = Processes(directory)
     processes.environment["LIVO_SENSOR_CLOUD_TIME"] = "1"

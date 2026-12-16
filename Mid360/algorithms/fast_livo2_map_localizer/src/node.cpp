@@ -17,6 +17,7 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <sstream>
 #include <thread>
 
 namespace livo2_localization {
@@ -28,10 +29,16 @@ double clockSeconds() {
 int64_t stampNs(const builtin_interfaces::msg::Time &stamp) {
   return static_cast<int64_t>(stamp.sec) * 1000000000LL + stamp.nanosec;
 }
+std::string centimeters(double meters) {
+  std::ostringstream out;
+  out << std::fixed << std::setprecision(2) << meters * 100.0;
+  return out.str();
+}
 void writePose(std::ostream &out, const Pose &pose) {
   const auto &p = pose.translation();
   const Eigen::Quaterniond q(pose.linear());
-  out << p.x() << ',' << p.y() << ',' << p.z() << ','
+  out << centimeters(p.x()) << ',' << centimeters(p.y()) << ','
+      << centimeters(p.z()) << ','
       << q.x() << ',' << q.y() << ',' << q.z() << ',' << q.w();
 }
 geometry_msgs::msg::Pose poseMessage(const Pose &pose) {
@@ -51,19 +58,33 @@ geometry_msgs::msg::Pose poseMessage(const Pose &pose) {
 class MapLocalizer : public rclcpp::Node {
 public:
   MapLocalizer() : Node("fast_livo2_map_localizer") {
+    const auto &overrides = get_node_parameters_interface()->get_parameter_overrides();
+    for (const auto *name : {"initial_pose.x", "initial_pose.y", "initial_pose.z",
+        "fine_leaf", "coarse_leaf", "min_range", "max_range", "coarse_distance",
+        "fine_distance", "inlier_distance", "max_rmse", "initial_translation",
+        "tracking_translation", "consistency_translation"})
+      if (overrides.count(name))
+        throw std::invalid_argument(
+            std::string("Legacy meter parameter: ") + name +
+            ". Multiply its value by 100 and append _cm to the parameter name.");
 #define PARAM(name) settings_.name = declare_parameter(#name, settings_.name)
-    PARAM(fine_leaf); PARAM(coarse_leaf); PARAM(min_range); PARAM(max_range);
-    PARAM(coarse_distance); PARAM(fine_distance); PARAM(inlier_distance);
-    PARAM(min_inlier_ratio); PARAM(max_rmse); PARAM(min_geometry_ratio);
-    PARAM(min_inliers); PARAM(max_iterations); PARAM(initial_translation);
-    PARAM(initial_rotation_deg); PARAM(tracking_translation); PARAM(tracking_rotation_deg);
-    PARAM(max_tilt_deg); PARAM(consistency_translation); PARAM(consistency_rotation_deg);
+#define DISTANCE_PARAM(name) \
+    settings_.name = declare_parameter(#name "_cm", settings_.name * 100.0) / 100.0
+    DISTANCE_PARAM(fine_leaf); DISTANCE_PARAM(coarse_leaf);
+    DISTANCE_PARAM(min_range); DISTANCE_PARAM(max_range);
+    DISTANCE_PARAM(coarse_distance); DISTANCE_PARAM(fine_distance); DISTANCE_PARAM(inlier_distance);
+    PARAM(min_inlier_ratio); DISTANCE_PARAM(max_rmse); PARAM(min_geometry_ratio);
+    PARAM(min_inliers); PARAM(max_iterations); DISTANCE_PARAM(initial_translation);
+    PARAM(initial_rotation_deg); DISTANCE_PARAM(tracking_translation); PARAM(tracking_rotation_deg);
+    PARAM(max_tilt_deg); DISTANCE_PARAM(consistency_translation); PARAM(consistency_rotation_deg);
     PARAM(confirmations); PARAM(timeout); PARAM(rate);
+#undef DISTANCE_PARAM
 #undef PARAM
     settings_.validate();
     tracker_ = std::make_unique<Tracker>(settings_);
-    initial_position_ = Eigen::Vector3d(declare_parameter("initial_pose.x", 0.0),
-        declare_parameter("initial_pose.y", 0.0), declare_parameter("initial_pose.z", 0.0));
+    initial_position_ = Eigen::Vector3d(declare_parameter("initial_pose.x_cm", 0.0),
+        declare_parameter("initial_pose.y_cm", 0.0),
+        declare_parameter("initial_pose.z_cm", 0.0)) / 100.0;
     initial_yaw_ = declare_parameter("initial_pose.yaw_deg", 0.0);
     if (!initial_position_.allFinite() || !std::isfinite(initial_yaw_))
       throw std::invalid_argument("Initial pose must be finite");
@@ -91,11 +112,11 @@ public:
       if (!*file) throw std::runtime_error("Cannot create localization logs");
       *file << std::setprecision(16);
     }
-    local_log_ << "stamp_ns,elapsed_s,x,y,z,qx,qy,qz,qw\n";
-    map_log_ << "stamp_ns,elapsed_s,x,y,z,qx,qy,qz,qw\n";
+    local_log_ << "stamp_ns,elapsed_s,x_cm,y_cm,z_cm,qx,qy,qz,qw\n";
+    map_log_ << "stamp_ns,elapsed_s,x_cm,y_cm,z_cm,qx,qy,qz,qw\n";
     match_log_ << "stamp_ns,elapsed_s,processing_ms,source_points,inliers,inlier_ratio,"
-        "rmse_m,geometry_ratio,correction_m,correction_deg,tilt_deg,accepted,state,reason,"
-        "replaced_clouds,sensor_lag_s,tx,ty,tz,qx,qy,qz,qw\n";
+        "rmse_cm,geometry_ratio,correction_cm,correction_deg,tilt_deg,accepted,state,reason,"
+        "replaced_clouds,sensor_lag_s,tx_cm,ty_cm,tz_cm,qx,qy,qz,qw\n";
     state_log_ << "elapsed_s,state,reason,last_valid_age_s,confirmations\n";
     pose_pub_ = create_publisher<geometry_msgs::msg::PoseStamped>(
         "/mid360_localization/map_pose", 10);
@@ -231,7 +252,7 @@ private:
     add("required_confirmations", std::to_string(settings_.confirmations));
     add("processing_ms", std::to_string(last_result_.processing_ms));
     add("inlier_ratio", std::to_string(last_result_.inlier_ratio));
-    add("rmse_m", std::to_string(last_result_.rmse));
+    add("rmse_cm", centimeters(last_result_.rmse));
     add("geometry_ratio", std::to_string(last_result_.geometry_ratio));
     add("replaced_clouds", std::to_string(replaced_));
     add("sensor_lag_s", std::to_string(has_odom_ ? inputLag(now) : -1.0));
@@ -303,7 +324,8 @@ private:
         last_result_ = result;
         match_log_ << stamp << ',' << finished - started_ << ',' << result.processing_ms
             << ',' << result.source_points << ',' << result.inliers << ',' << result.inlier_ratio
-            << ',' << result.rmse << ',' << result.geometry_ratio << ',' << result.translation
+            << ',' << centimeters(result.rmse) << ',' << result.geometry_ratio
+            << ',' << centimeters(result.translation)
             << ',' << result.rotation_deg << ',' << result.tilt_deg << ',' << accepted
             << ',' << tracker_->state() << ',' << result.reason << ',' << replaced_
             << ',' << inputLag(finished) << ',';

@@ -21,7 +21,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     config = args.output / "valid.yaml"
     parameters = {"map_pcd": str(args.map),
-                  "initial_pose": {"x": 0, "y": 0, "z": 0, "yaw_deg": 0}}
+                  "initial_pose": {"x_cm": 0, "y_cm": 0, "z_cm": 0, "yaw_deg": 0}}
     config.write_text(yaml.safe_dump({"/**": {"ros__parameters": parameters}}))
     environment = dict(os.environ, ROS_DOMAIN_ID="183",
         LIVO_FIXED_MAP_INPUT="/does/not/exist.map",
@@ -67,6 +67,12 @@ def main():
         assert "not/exist.map" not in (directory / "fast_livo2.log").read_text(), \
             "Legacy map environment reached mapper"
         assert (directory / "effective.yaml").exists() and (directory / "run.json").exists()
+        effective = (directory / "effective.yaml").read_text()
+        assert "initial_pose.x_cm: 0.00" in effective
+        assert "fine_leaf_cm: 12.00" in effective
+        metadata = json.loads((directory / "run.json").read_text())
+        assert metadata["config_length_unit"] == "cm"
+        assert metadata["ros_position_unit"] == "m"
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGINT)

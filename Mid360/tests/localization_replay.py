@@ -23,9 +23,9 @@ def main():
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--duration", type=float, default=20)
     parser.add_argument("--rate", type=float, default=.5)
-    parser.add_argument("--x", type=float, default=0.0)
-    parser.add_argument("--y", type=float, default=0.0)
-    parser.add_argument("--z", type=float, default=0.0)
+    parser.add_argument("--x-cm", type=float, default=0.0)
+    parser.add_argument("--y-cm", type=float, default=0.0)
+    parser.add_argument("--z-cm", type=float, default=0.0)
     parser.add_argument("--yaw", type=float, default=0.0)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
@@ -42,8 +42,8 @@ def main():
         "map_pcd": str(args.map), "log_directory": str(args.output),
         "odom_topic": "/regression/odom", "cloud_topic": "/regression/cloud",
         "imu_topic": "/regression/imu",
-        "initial_pose.x": args.x, "initial_pose.y": args.y,
-        "initial_pose.z": args.z, "initial_pose.yaw_deg": args.yaw,
+        "initial_pose.x_cm": args.x_cm, "initial_pose.y_cm": args.y_cm,
+        "initial_pose.z_cm": args.z_cm, "initial_pose.yaw_deg": args.yaw,
     }}}))
     log_path = args.output / "localizer.log"
     log = log_path.open("w")

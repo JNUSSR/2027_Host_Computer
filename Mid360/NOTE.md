@@ -4,7 +4,7 @@
 
 作者：Leon Yeung（2025级杨逸朗）
 
-最后更新时间：2026.12.15 15:07
+最后更新时间：2026.12.16 20:56
 
 #纯手写，无 AI
 
@@ -154,7 +154,7 @@ bash /mnt/f/Visual_Studying/2027_Host_Computer/Mid360/scripts/mid360_ros.sh live
   --no-driver
 ```
 
-`--no-driver`表示不使用驱动，不接收新数据
+`--no-driver` 表示不使用驱动，不接收新数据
 
 ```bash
 # 终端2 - 播放bag
@@ -165,7 +165,38 @@ bash scripts/mid360_ros.sh play /mnt/f/Visual_Studying/mid360_data/bags/mid360_2
 
 # 自动退出
 ```
+##
 
+### 6.指定地图、指定位置定位
 
+本节与 `fast_livo2_map_localizer` 算法相关。
 
+```bash
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
+cp algorithms/fast_livo2_map_localizer/config/localization.yaml \
+  /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/zlocalization.yaml
+```
 
+```bash
+# 修改起始点信息
+nano /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
+```
+
+yaml 配置和面板参数都以`厘米（cm）`为单位。
+
+```yaml
+/**:
+  ros__parameters:
+    map_pcd: retained.pcd
+    initial_pose:
+      x_cm: 0.00
+      y_cm: 0.00
+      z_cm: 0.00
+      yaw_deg: 0.00
+```
+
+```bash
+# 开始定位
+bash scripts/mid360_ros.sh localize \
+  --config /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
+```

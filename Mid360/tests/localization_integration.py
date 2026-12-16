@@ -5,8 +5,10 @@ import argparse
 import csv
 import copy
 import json
+import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -42,16 +44,26 @@ def main():
             a, b = -2.4 + i*.1, -2 + j*.1
             points += [(a, b, -1), (2.5, a, b+1), (a, 2, b+1)]
     map_path = args.output / "room.pcd"
+    angle = math.radians(0.51)
+    position = (1.058, -0.502, 0.012)
+    map_points = [(math.cos(angle)*x - math.sin(angle)*y + position[0],
+                   math.sin(angle)*x + math.cos(angle)*y + position[1],
+                   z + position[2]) for x, y, z in points]
     map_path.write_text(
         "# .PCD v0.7\nVERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\n"
         f"COUNT 1 1 1\nWIDTH {len(points)}\nHEIGHT 1\nPOINTS {len(points)}\nDATA ascii\n"
-        + "".join(f"{x} {y} {z}\n" for x, y, z in points))
+        + "".join(f"{x} {y} {z}\n" for x, y, z in map_points))
     config = args.output / "config.yaml"
-    config.write_text(yaml.safe_dump({"/**": {"ros__parameters": {
+    template = Path(__file__).resolve().parents[1] / (
+        "algorithms/fast_livo2_map_localizer/config/localization.yaml")
+    parameters = yaml.safe_load(template.read_text())["/**"]["ros__parameters"]
+    parameters.update({
         "map_pcd": str(map_path), "log_directory": str(args.output),
         "odom_topic": "/integration/odom", "cloud_topic": "/integration/cloud",
         "imu_topic": "/integration/imu",
-    }}}))
+        "initial_pose": {"x_cm": 105.80, "y_cm": -50.20, "z_cm": 1.20, "yaw_deg": 0.51},
+    })
+    config.write_text(yaml.safe_dump({"/**": {"ros__parameters": parameters}}))
     log = (args.output / "node.log").open("w")
     process = subprocess.Popen(
         [str(args.workspace / "install/fast_livo2_map_localizer/lib/fast_livo2_map_localizer/map_localizer"),
@@ -133,7 +145,12 @@ def main():
         for _ in range(30):
             send(cloud_first=True)
         assert current() == "TRACKING" and poses, f"Valid room did not initialize: {states[-1]}"
-        assert all(abs(p.pose.position.x) < .02 for p in poses), "Unexpected map correction"
+        assert all(abs(p.pose.position.x - position[0]) < .02 and
+                   abs(p.pose.position.y - position[1]) < .02 and
+                   abs(p.pose.position.z - position[2]) < .02 for p in poses), \
+            "Centimeter initial pose was not converted to meter ROS output"
+        assert "rmse_cm" in states[-1][1] and "rmse_m" not in states[-1][1]
+        assert re.fullmatch(r"\d+\.\d{2}", states[-1][1]["rmse_cm"])
         for _ in range(18):
             send(cloud=False)
         assert current() == "LOST", "Missing clouds did not invalidate map pose"
@@ -192,6 +209,27 @@ def main():
         rows = list(csv.DictReader(file))
     report["matches"] = len(rows)
     report["reasons"] = sorted({row["reason"] for row in rows})
+    for name in ("local_trajectory.csv", "map_trajectory.csv"):
+        with (args.output / name).open() as file:
+            trajectory = list(csv.DictReader(file))
+        assert trajectory and "x_cm" in trajectory[0] and "x" not in trajectory[0]
+        assert all(re.fullmatch(r"-?\d+\.\d{2}", row[key])
+                   for row in trajectory for key in ("x_cm", "y_cm", "z_cm"))
+        if name == "map_trajectory.csv":
+            assert abs(float(trajectory[0]["x_cm"]) - 105.80) < 2
+            assert abs(float(trajectory[0]["y_cm"]) + 50.20) < 2
+    assert "rmse_cm" in rows[0] and "rmse_m" not in rows[0]
+    assert all(re.fullmatch(r"-?\d+\.\d{2}", row[key]) for row in rows
+               for key in ("rmse_cm", "correction_cm", "tx_cm", "ty_cm", "tz_cm"))
+    report["centimeter_config_and_logs"] = True
+    report["meter_ros_messages"] = True
+    legacy = subprocess.run(
+        [str(args.workspace / "install/fast_livo2_map_localizer/lib/fast_livo2_map_localizer/map_localizer"),
+         "--ros-args", "--params-file", str(config), "-p", "initial_pose.x:=1.058"],
+        env=environment, capture_output=True, text=True, timeout=10)
+    assert legacy.returncode != 0 and "Legacy meter parameter" in legacy.stderr, \
+        "Direct ROS node accepted a legacy meter parameter"
+    report["legacy_meter_parameters_rejected"] = True
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 

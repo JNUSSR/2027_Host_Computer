@@ -2,7 +2,7 @@
 
 作者：Leon Yeung（2025级杨逸朗）
 
-最后更新时间：2026.12.15 14:30
+最后更新时间：2026.12.16 20:56
 
 本项目在 Windows 的 WSL 2 Ubuntu 中采集 Livox MID-360S 的点云和 IMU，支持 ROS 2 bag 录制、数据检查、离线回放，以及五个独立算法包的实时定位。
 
@@ -45,6 +45,8 @@ Docker 镜像、首次部署、录包回放与版本更新见 [Docker 使用说�
 | `algorithms/fast_livo2_map_localizer/` | 外部 PCD 地图定位节点，将 FAST-LIVO2 的局部里程计和当前点云配准到已有地图。 |
 
 原版 FAST-LIO 和 FAST-LIVO2 系列用于在线里程计；人工地图版本用于固定地图实验。外部地图定位节点需要提供地图及近似初始位姿，配准结果不反馈到 FAST-LIVO2 的滤波器。各版本的算法选择名、默认配置和启动方式见[算法与命名规则](docs/ALGORITHMS.md)及后续小节。
+
+独立地图定位的 YAML 位置与距离参数使用 cm，名称以 `_cm` 结尾。坐标显示和新 CSV 日志保留两位小数。PCD 与 ROS 位姿消息继续使用米，完整单位约定见[独立地图定位说明](docs/MAP_LOCALIZATION.md)。
 
 ### 1.2常用脚本
 

@@ -1,31 +1,32 @@
 /**:
   ros__parameters:
     # The localize launcher resolves paths relative to this YAML.
+    # Positions and distances use cm. Angles use degrees.
     map_pcd: ""
     initial_pose:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-      yaw_deg: 0.0
-    fine_leaf: 0.12
-    coarse_leaf: 0.35
-    min_range: 0.3
-    max_range: 15.0
-    coarse_distance: 1.0
-    fine_distance: 0.4
-    inlier_distance: 0.2
+      x_cm: 0.00
+      y_cm: 0.00
+      z_cm: 0.00
+      yaw_deg: 0.00
+    fine_leaf_cm: 12.00
+    coarse_leaf_cm: 35.00
+    min_range_cm: 30.00
+    max_range_cm: 1500.00
+    coarse_distance_cm: 100.00
+    fine_distance_cm: 40.00
+    inlier_distance_cm: 20.00
     min_inlier_ratio: 0.25
-    max_rmse: 0.12
+    max_rmse_cm: 12.00
     min_geometry_ratio: 0.001
     min_inliers: 100
     max_iterations: 30
-    initial_translation: 1.0
-    initial_rotation_deg: 20.0
-    tracking_translation: 0.3
-    tracking_rotation_deg: 5.0
-    max_tilt_deg: 3.0
-    consistency_translation: 0.08
-    consistency_rotation_deg: 2.0
+    initial_translation_cm: 100.00
+    initial_rotation_deg: 20.00
+    tracking_translation_cm: 30.00
+    tracking_rotation_deg: 5.00
+    max_tilt_deg: 3.00
+    consistency_translation_cm: 8.00
+    consistency_rotation_deg: 2.00
     confirmations: 3
-    timeout: 1.0
-    rate: 2.0
+    timeout: 1.00
+    rate: 2.00
