@@ -17,11 +17,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--map", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--global", dest="global_mode", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     config = args.output / "valid.yaml"
     parameters = {"map_pcd": str(args.map),
                   "initial_pose": {"x_cm": 0, "y_cm": 0, "z_cm": 0, "yaw_deg": 0}}
+    if args.global_mode:
+        parameters = {"map_pcd": str(args.map), "initialization_mode": "global"}
     config.write_text(yaml.safe_dump({"/**": {"ros__parameters": parameters}}))
     environment = dict(os.environ, ROS_DOMAIN_ID="183",
         LIVO_FIXED_MAP_INPUT="/does/not/exist.map",
@@ -63,7 +66,8 @@ def main():
             except ProcessLookupError:
                 continue
             raise AssertionError(f"Child process group {group} survived shutdown")
-        assert "INITIALIZING" in log_path.read_text(), "No status display"
+        assert ("SEARCHING" if args.global_mode else "INITIALIZING") in log_path.read_text(), \
+            "No status display"
         assert "not/exist.map" not in (directory / "fast_livo2.log").read_text(), \
             "Legacy map environment reached mapper"
         assert (directory / "effective.yaml").exists() and (directory / "run.json").exists()
@@ -73,6 +77,7 @@ def main():
         metadata = json.loads((directory / "run.json").read_text())
         assert metadata["config_length_unit"] == "cm"
         assert metadata["ros_position_unit"] == "m"
+        assert metadata["initialization_mode"] == ("global" if args.global_mode else "manual")
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGINT)
@@ -104,7 +109,8 @@ def main():
     assert not list(invalid_root.rglob("converter.log")), "Invalid map started converter"
     assert not list(invalid_root.rglob("driver.log")), "Invalid map started hardware"
     report = {"passed": True, "clean_shutdown": True, "legacy_environment_cleared": True,
-              "invalid_map_stopped_before_pipeline": True}
+              "invalid_map_stopped_before_pipeline": True,
+              "initialization_mode": "global" if args.global_mode else "manual"}
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 

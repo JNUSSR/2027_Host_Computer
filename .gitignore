@@ -21,3 +21,7 @@ venv/
 /Mid360/data/
 /Mid360/.env
 /Mid360/config/lidar.json
+
+# Native desktop packaging output
+/Mid360/desktop_app/build/
+/Mid360/desktop_app/dist/

@@ -73,13 +73,16 @@ def load_config(path):
     with TEMPLATE.open(encoding="utf-8") as file:
         defaults = flatten(yaml.safe_load(file)["/**"]["ros__parameters"])
     requested = flatten(parameters)
+    mode = requested.get("initialization_mode", "manual")
+    if mode not in ("manual", "global"):
+        raise ValueError("initialization_mode 必须为 manual 或 global")
     legacy = {"initial_pose.x", "initial_pose.y", "initial_pose.z",
               "fine_leaf", "coarse_leaf", "min_range", "max_range",
               "coarse_distance", "fine_distance", "inlier_distance", "max_rmse",
               "initial_translation", "tracking_translation", "consistency_translation"}
     if requested.keys() & legacy:
         raise ValueError("旧配置使用米，请将位置和距离数值乘以 100，并给参数名加上 _cm")
-    if not all(name in requested for name in
+    if mode == "manual" and not all(name in requested for name in
                ("initial_pose.x_cm", "initial_pose.y_cm", "initial_pose.z_cm",
                 "initial_pose.yaw_deg")):
         raise ValueError("请显式填写 initial_pose 的 x_cm、y_cm、z_cm 和 yaw_deg")
@@ -96,7 +99,7 @@ def load_config(path):
     if not map_path.is_file() or map_path.suffix.lower() != ".pcd":
         raise ValueError("map_pcd 必须指向已有的 .pcd 文件")
     for name, default in defaults.items():
-        if name == "map_pcd":
+        if name in ("map_pcd", "initialization_mode"):
             continue
         value = values[name]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -105,9 +108,11 @@ def load_config(path):
             raise ValueError(f"{name} 必须是整数")
         if isinstance(default, float):
             values[name] = float(value)
-        if name.startswith("initial_pose."):
+        if name.startswith("initial_pose.") or name in (
+                "global_search.min_z_cm", "global_search.max_z_cm"):
             continue
-        if value < 0 or (value == 0 and name != "min_range_cm"):
+        if value < 0 or (value == 0 and name not in
+                         ("min_range_cm", "global_search.seed", "global_search.score_margin")):
             raise ValueError(f"{name} 超出范围")
     if (values["max_range_cm"] <= values["min_range_cm"]
             or values["fine_leaf_cm"] > values["coarse_leaf_cm"]
@@ -117,6 +122,13 @@ def load_config(path):
             or any(values[key] > 180 for key in
                    ("initial_rotation_deg", "tracking_rotation_deg", "max_tilt_deg"))):
         raise ValueError("配准阈值存在不一致或超出范围的设置")
+    if (values["global_search.min_z_cm"] > values["global_search.max_z_cm"]
+            or values["global_search.normal_radius_cm"] <= values["global_search.leaf_cm"]
+            or values["global_search.feature_radius_cm"] <= values["global_search.normal_radius_cm"]
+            or values["global_search.score_margin"] > 1
+            or values["global_search.motion_rotation_deg"] > 180
+            or values["global_search.batch_iterations"] > values["global_search.max_iterations"]):
+        raise ValueError("全局搜索阈值存在不一致或超出范围的设置")
     values["map_pcd"] = str(map_path)
     return values
 
@@ -180,6 +192,8 @@ class LocalizationDisplay(Node):
                       f"地图偏航       {yaw:+.2f} 度"]
         else:
             lines.append("地图位置无效，等待初始化或重新匹配")
+        if reason == "upstream_data_lag":
+            lines.append("输入数据积压，请检查同域桌面服务、回放速度和运行负载")
         local = self.local
         if local.position_cm is not None and not local.invalid:
             x, y, z = local.position_cm
@@ -192,8 +206,13 @@ class LocalizationDisplay(Node):
                   f"处理 ms    {self.status.get('processing_ms', '--')}",
                   f"数据延迟 s {self.status.get('sensor_lag_s', '--')}",
                   f"确认次数   {self.status.get('confirmations', '0')}"
-                  f" / {self.status.get('required_confirmations', '3')}",
-                  "", "Ctrl+C 退出"]
+                  f" / {self.status.get('required_confirmations', '3')}"]
+        if self.status.get("initialization_mode") == "global":
+            lines += [f"搜索轮次   {self.status.get('search_round', '0')}",
+                      f"搜索迭代   {self.status.get('search_iterations', '0')}",
+                      f"搜索候选   {self.status.get('search_candidates', '0')}",
+                      f"搜索 ms    {self.status.get('search_processing_ms', '--')}"]
+        lines += ["", "Ctrl+C 退出"]
         return lines
 
 
@@ -219,7 +238,9 @@ def main():
     check_packages([("fast_livo2", livo_ws), ("fast_livo2_map_localizer", workspace),
                     ("mid360_live", livox_ws)]
                    + ([] if args.no_driver else [("livox_ros_driver2", livox_ws)]))
-    directory = args.log_root.expanduser().resolve() / (
+    log_root = args.log_root.expanduser().resolve()
+    log_root.mkdir(parents=True, exist_ok=True)
+    directory = log_root / (
         time.strftime("mid360_localize_%Y%m%d_%H%M%S") + f"_{os.getpid()}")
     directory.mkdir(parents=True, exist_ok=False)
     parameters["log_directory"] = str(directory)
@@ -233,18 +254,26 @@ def main():
             digest.update(block)
     localizer_command = ["ros2", "run", "fast_livo2_map_localizer", "map_localizer",
                          "--ros-args", "--params-file", str(effective)]
-    (directory / "run.json").write_text(json.dumps({
-        "config": str(args.config.resolve()), "map_pcd": parameters["map_pcd"],
-        "map_sha256": digest.hexdigest(), "map_bytes": Path(parameters["map_pcd"]).stat().st_size,
-        "mapper": mapper_command("fast_livo2"), "localizer": localizer_command,
-        "initial_pose_reference": "IMU body at first valid odometry sensor timestamp",
-        "config_length_unit": "cm", "trajectory_position_unit": "cm",
-        "ros_position_unit": "m",
-    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     processes = Processes(directory)
     processes.environment["LIVO_SENSOR_CLOUD_TIME"] = "1"
     # Keep registration CPU use bounded without changing the mapper's estimator settings.
     processes.environment["OPENBLAS_NUM_THREADS"] = "1"
+    (directory / "run.json").write_text(json.dumps({
+        "config": str(args.config.resolve()), "map_pcd": parameters["map_pcd"],
+        "map_sha256": digest.hexdigest(), "map_bytes": Path(parameters["map_pcd"]).stat().st_size,
+        "mapper": mapper_command("fast_livo2"), "localizer": localizer_command,
+        "initialization_mode": parameters["initialization_mode"],
+        "initial_pose_reference": ("automatic map-to-odometry search; initial_pose ignored"
+            if parameters["initialization_mode"] == "global" else
+            "IMU body at first valid odometry sensor timestamp"),
+        "config_length_unit": "cm", "trajectory_position_unit": "cm",
+        "ros_position_unit": "m",
+        "runtime_environment": {key: processes.environment[key] for key in (
+            "ROS_DOMAIN_ID", "ROS_LOCALHOST_ONLY", "RMW_IMPLEMENTATION",
+            "CYCLONEDDS_URI", "OMP_NUM_THREADS", "OMP_THREAD_LIMIT",
+            "OMP_WAIT_POLICY", "GOMP_SPINCOUNT", "OPENBLAS_NUM_THREADS")
+            if key in processes.environment},
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     stopping = False
 
     def stop_requested(_signum, _frame):
@@ -258,6 +287,7 @@ def main():
     interactive = sys.stdout.isatty()
     screen_started = False
     result = 0
+    failure = None
     try:
         display = LocalizationDisplay(parameters["timeout"])
         if (display.count_publishers("/mid360_live/fastlivo2/odom")
@@ -298,7 +328,7 @@ def main():
                 next_render = now + (0.2 if interactive else 1.0)
     except Exception as error:
         result = 1
-        print(f"地图定位运行失败\n{error}", file=sys.stderr)
+        failure = str(error)
     finally:
         processes.stop()
         if display is not None:
@@ -308,6 +338,12 @@ def main():
         if screen_started:
             print("\033[?25h\033[?1049l", end="", flush=True)
         lock.close()
+    if failure is not None:
+        print(f"地图定位运行失败\n{failure}", file=sys.stderr)
+    if display is not None and display.status:
+        print(f"退出前状态 {display.status.get('state', '--')}  "
+              f"{display.status.get('reason', '--')}  "
+              f"数据延迟 {display.status.get('sensor_lag_s', '--')} s", flush=True)
     print(f"地图定位已停止。运行日志 {directory}", flush=True)
     return result
 

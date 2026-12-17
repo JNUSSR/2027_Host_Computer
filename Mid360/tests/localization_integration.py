@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--global", dest="global_mode", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     environment = workspace_environment(args.workspace)
@@ -63,6 +64,11 @@ def main():
         "imu_topic": "/integration/imu",
         "initial_pose": {"x_cm": 105.80, "y_cm": -50.20, "z_cm": 1.20, "yaw_deg": 0.51},
     })
+    if args.global_mode:
+        parameters["initialization_mode"] = "global"
+        parameters["initial_pose"] = {
+            "x_cm": 99999.0, "y_cm": -99999.0, "z_cm": 99999.0, "yaw_deg": 173.0}
+        parameters["global_search"].update(max_iterations=8192, budget_s=5.0)
     config.write_text(yaml.safe_dump({"/**": {"ros__parameters": parameters}}))
     log = (args.output / "node.log").open("w")
     process = subprocess.Popen(
@@ -140,10 +146,12 @@ def main():
         for _ in range(22):
             cloud_pub.publish(repeated_cloud)
             spin(.1)
-        assert current() == "INITIALIZING" and not poses, \
+        assert current() == ("SEARCHING" if args.global_mode else "INITIALIZING") and not poses, \
             "Repeated copies of one cloud must not initialize"
-        for _ in range(30):
+        for _ in range(250 if args.global_mode else 30):
             send(cloud_first=True)
+            if args.global_mode and current() == "TRACKING" and len(poses) >= 3:
+                break
         assert current() == "TRACKING" and poses, f"Valid room did not initialize: {states[-1]}"
         assert all(abs(p.pose.position.x - position[0]) < .02 and
                    abs(p.pose.position.y - position[1]) < .02 and
@@ -199,7 +207,8 @@ def main():
             send()
         assert len(poses) == before, "Reset estimator still published map poses"
         report = {"passed": True, "map_poses": len(poses),
-                  "states": sorted({s["state"] for _, s in states})}
+                  "states": sorted({s["state"] for _, s in states}),
+                  "initialization_mode": "global" if args.global_mode else "manual"}
     finally:
         stop_process(process)
         log.close()
@@ -209,6 +218,19 @@ def main():
         rows = list(csv.DictReader(file))
     report["matches"] = len(rows)
     report["reasons"] = sorted({row["reason"] for row in rows})
+    if args.global_mode:
+        assert "SEARCHING" in report["states"], "Global mode never reported SEARCHING"
+        assert any(s["reason"] == "confirming_alignment" for _, s in states)
+        with (args.output / "searches.csv").open() as file:
+            searches = list(csv.DictReader(file))
+        assert any(row["good"] == "1" for row in searches), "No successful global search"
+        first_tracking = next(t for t, s in states if s["state"] == "TRACKING")
+        rounds = {s["search_round"] for t, s in states if t >= first_tracking}
+        assert len(rounds) == 1, "Global search restarted after first TRACKING"
+        assert next(row["accepted"] for row in rows) == "0", \
+            "Global search bypassed fresh-frame confirmation"
+        report["global_search_rounds"] = len({row["round"] for row in searches})
+        report["global_prior_ignored"] = True
     for name in ("local_trajectory.csv", "map_trajectory.csv"):
         with (args.output / name).open() as file:
             trajectory = list(csv.DictReader(file))

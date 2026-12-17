@@ -1,0 +1,10 @@
+/**:
+  ros__parameters:
+    # Relative to this YAML. Keep the PCD in its original meter coordinates.
+    map_pcd: retained.pcd
+    initialization_mode: global
+    # Body Z in the map, assuming the original mounting height and the same floor.
+    # No initial X, Y or yaw is required. Keep the robot still until TRACKING.
+    global_search:
+      min_z_cm: -30.00
+      max_z_cm: 30.00

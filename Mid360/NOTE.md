@@ -4,13 +4,13 @@
 
 作者：Leon Yeung（2025级杨逸朗）
 
-最后更新时间：2026.12.16 20:56
+最后更新时间：2026.12.17 22:57
 
 #纯手写，无 AI
 
 ##
 
-### 0.启动WSL
+### 0. 启动WSL
 
 ```bash
 wsl -d Ubuntu
@@ -26,7 +26,7 @@ cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 ```
 ##
 
-### 1.点云和 IMU 录制
+### 1. 点云和 IMU 录制
 
 ```bash
 # 终端1 - 启动驱动
@@ -43,7 +43,7 @@ Ctrl+C 退出
 
 ##
 
-### 2.实时定位
+### 2. 实时定位
 
 ```bash
 # 单独运行 FAST-LIO 原版
@@ -68,7 +68,7 @@ Ctrl+C 退出
 
 ##
 
-### 3.播放旧 bag 并生成点云
+### 3. 播放旧 bag 并生成点云
 
 ```bash
 # 终端1 - 启动地图程序
@@ -116,7 +116,7 @@ ros2 run fast_livo2_manual_map manual_map_tool export \
 
 ##
 
-### 4.点云分割
+### 4. 点云分割
 
 原始点云：`mid360_data/manual_20261214_a/all.pcd`
 
@@ -138,7 +138,7 @@ ros2 run fast_livo2_manual_map manual_map_tool build \
 ```
 ##
 
-### 5.播放旧 bag 测试实时定位
+### 5. 播放旧 bag 测试实时定位
 
 ```bash
 # 终端1 - 运行定位脚本
@@ -167,14 +167,16 @@ bash scripts/mid360_ros.sh play /mnt/f/Visual_Studying/mid360_data/bags/mid360_2
 ```
 ##
 
-### 6.指定地图、指定位置定位
+### 6. 重定位
 
 本节与 `fast_livo2_map_localizer` 算法相关。
+
+### 6.1 需要指定起始位置、姿态信息
 
 ```bash
 cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
 cp algorithms/fast_livo2_map_localizer/config/localization.yaml \
-  /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/zlocalization.yaml
+  /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
 ```
 
 ```bash
@@ -194,9 +196,30 @@ yaml 配置和面板参数都以`厘米（cm）`为单位。
       z_cm: 0.00
       yaw_deg: 0.00
 ```
+##### *map_pcd 项需要填写对应地图的 pcd 路径
 
 ```bash
 # 开始定位
 bash scripts/mid360_ros.sh localize \
   --config /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/localization.yaml
 ```
+
+### 6.2 无需指定起始信息
+
+```bash
+cd /mnt/f/Visual_Studying/2027_Host_Computer/Mid360
+cp algorithms/fast_livo2_map_localizer/config/global_localization.yaml \
+  /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/global_localization.yaml
+```
+
+```bash
+# 修改起始点信息
+nano /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/global_localization.yaml
+```
+
+```bash
+# 开始定位
+bash scripts/mid360_ros.sh localize \
+  --config /mnt/f/Visual_Studying/mid360_data/manual_20261214_a/global_localization.yaml
+```
+##

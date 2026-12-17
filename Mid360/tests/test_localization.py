@@ -52,12 +52,68 @@ class LocalizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.load()
 
+    def test_global_mode_needs_no_initial_pose(self):
+        del self.parameters["initial_pose"]
+        self.parameters["initialization_mode"] = "global"
+        loaded = self.load()
+        self.assertEqual(loaded["initialization_mode"], "global")
+        self.assertEqual(loaded["global_search.min_z_cm"], -30.0)
+        self.assertEqual(loaded["global_search.leaf_cm"], 20.0)
+
+    def test_global_config_validation(self):
+        for key, value in (("min_z_cm", 31), ("leaf_cm", 40),
+                           ("feature_radius_cm", 39), ("score_margin", 1.1),
+                           ("batch_iterations", 50001), ("seed", -1),
+                           ("budget_s", 0), ("motion_translation_cm", math.inf)):
+            with self.subTest(key=key):
+                old = self.parameters["global_search"][key]
+                self.parameters["global_search"][key] = value
+                with self.assertRaises(ValueError):
+                    self.load()
+                self.parameters["global_search"][key] = old
+        self.parameters["initialization_mode"] = "typo"
+        with self.assertRaises(ValueError):
+            self.load()
+
+    def test_global_example_loads_and_search_display_has_no_pose(self):
+        import rclpy
+        example = PROJECT / "algorithms/fast_livo2_map_localizer/config/global_localization.yaml"
+        self.values = self.yaml.safe_load(example.read_text())
+        self.values["/**"]["ros__parameters"]["map_pcd"] = "map.pcd"
+        self.assertEqual(self.load()["initialization_mode"], "global")
+        rclpy.init()
+        display = self.module.LocalizationDisplay(1)
+        try:
+            display.status = {"state": "SEARCHING", "initialization_mode": "global",
+                              "search_round": "2", "search_candidates": "4"}
+            lines = display.lines(10)
+            self.assertIn("搜索轮次   2", lines)
+            self.assertIn("搜索候选   4", lines)
+            self.assertFalse(display.map_valid(10))
+            self.assertFalse(any("地图绝对位置" in line for line in lines))
+        finally:
+            display.destroy_node()
+            rclpy.shutdown()
+
     def test_integer_written_for_double_is_normalized(self):
         self.parameters["initial_pose"]["x_cm"] = 1
         self.parameters["rate"] = 2
         loaded = self.load()
         self.assertIsInstance(loaded["initial_pose.x_cm"], float)
         self.assertIsInstance(loaded["rate"], float)
+
+    def test_upstream_lag_display_explains_invalid_position(self):
+        import rclpy
+        rclpy.init()
+        display = self.module.LocalizationDisplay(1)
+        try:
+            display.status = {"state": "INITIALIZING", "reason": "upstream_data_lag"}
+            lines = display.lines(10)
+            self.assertTrue(any("输入数据积压" in line for line in lines))
+            self.assertFalse(any("地图绝对位置" in line for line in lines))
+        finally:
+            display.destroy_node()
+            rclpy.shutdown()
 
     def test_centimeter_config_keeps_values_and_rejects_meter_keys(self):
         self.parameters["initial_pose"].update(x_cm=105.80, y_cm=-50.20, z_cm=1.20)

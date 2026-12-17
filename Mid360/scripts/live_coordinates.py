@@ -254,7 +254,8 @@ class Processes:
                 tail = "\n".join(log_path.read_text(errors="replace").splitlines()[-12:])
                 raise RuntimeError(f"{name} 已退出，代码 {process.returncode}\n{tail}\n日志 {log_path}")
 
-    def stop(self):
+    def stop(self, timeout_overrides=None):
+        timeout_overrides = timeout_overrides or {}
         for sig, timeout in [(signal.SIGINT, 5), (signal.SIGTERM, 3), (signal.SIGKILL, 2)]:
             # A ros2 CLI wrapper may exit before its child. Signal the whole owned group.
             for _name, process, _path in reversed(self.children):
@@ -262,7 +263,10 @@ class Processes:
                     os.killpg(process.pid, sig)
                 except ProcessLookupError:
                     pass
-            deadline = time.monotonic() + timeout
+            overrides = timeout_overrides if sig == signal.SIGINT else {}
+            grace = max([timeout, *(overrides.get(name, timeout)
+                                    for name, _process, _path in self.children)])
+            deadline = time.monotonic() + grace
             for _name, process, _path in self.children:
                 try:
                     process.wait(timeout=max(0, deadline - time.monotonic()))
@@ -279,13 +283,14 @@ class Processes:
                 break
 
 
-def mapper_command(name):
+def mapper_command(name, params_file=None, desktop_cloud=False):
     algorithm = ALGORITHMS[name]
     topic_name = algorithm.topic_name
+    parameter_path = str(params_file or algorithm.source / "config" / algorithm.config)
     if algorithm.family == "lio":
         command = [
             "ros2", "run", algorithm.package, algorithm.executable, "--ros-args",
-            "--params-file", str(algorithm.source / "config" / algorithm.config),
+            "--params-file", parameter_path,
             "-p", "pcd_save.pcd_save_en:=false", "-p", "runtime_pos_log_enable:=false",
             "-p", "publish.path_en:=false", "-p", "publish.map_en:=false",
             "-p", "publish.scan_publish_en:=false", "-p", "publish.scan_bodyframe_pub_en:=false",
@@ -294,7 +299,7 @@ def mapper_command(name):
     else:
         command = [
             "ros2", "run", algorithm.package, algorithm.executable, "--ros-args",
-            "--params-file", str(algorithm.source / "config" / algorithm.config),
+            "--params-file", parameter_path,
             "-p", "common.lid_topic:=/mid360_live/lidar_pc2",
             "-p", "common.img_en:=0", "-p", "imu.imu_en:=true",
             "-p", "pcd_save.pcd_save_en:=false", "-p", "evo.pose_output_en:=false",
@@ -302,6 +307,8 @@ def mapper_command(name):
             "-r", f"/aft_mapped_to_init:=/mid360_live/{topic_name}/odom",
         ]
     command += ["-r", f"__node:=mid360_live_{name}"]
+    if desktop_cloud and algorithm.family == "lio":
+        command += ["-p", "publish.scan_publish_en:=true"]
     for topic in ["/tf", "/tf_static", "/path", "/cloud_registered", "/cloud_registered_body",
                   "/cloud_effected", "/Laser_map"]:
         command += ["-r", f"{topic}:=/mid360_live/{topic_name}{topic}"]
@@ -317,11 +324,19 @@ def main():
                         help="选择独立算法包，both 同时运行 FAST-LIO 基线与 FAST-LIVO2")
     parser.add_argument("--no-driver", action="store_true", help="使用已运行的驱动或外部数据源")
     parser.add_argument("--fixed-map", type=Path, help="加载指定固定地图，仅适用于 FAST-LIVO2 系列")
+    parser.add_argument("--params-file", type=Path, help="覆盖算法参数 YAML")
+    parser.add_argument("--desktop-cloud", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--log-root", type=Path, default=Path.home() / ".ros/log",
+                        help="运行日志和诊断文件保存目录")
     args = parser.parse_args()
     if args.algorithm is not None and args.legacy_algorithm is not None:
         parser.error("算法选择只能指定一次，请使用 --algorithm")
     selected = args.algorithm or args.legacy_algorithm or "both"
     algorithms = select_algorithms(selected)
+    if args.params_file is not None:
+        args.params_file = args.params_file.expanduser().resolve()
+        if not args.params_file.is_file():
+            parser.error(f"算法参数文件不存在 {args.params_file}")
     livo_algorithms = [name for name in algorithms if ALGORITHMS[name].family == "livo2"]
     if args.fixed_map is not None:
         if len(livo_algorithms) != len(algorithms):
@@ -351,7 +366,9 @@ def main():
         if ALGORITHMS[name].family == "lio":
             for directory in ("Log", "PCD"):
                 (ALGORITHMS[name].source / directory).mkdir(exist_ok=True)
-    log_directory = Path.home() / ".ros/log" / time.strftime("mid360_live_%Y%m%d_%H%M%S")
+    log_root = args.log_root.expanduser().resolve()
+    log_root.mkdir(parents=True, exist_ok=True)
+    log_directory = log_root / time.strftime("mid360_live_%Y%m%d_%H%M%S")
     log_directory = log_directory.with_name(f"{log_directory.name}_{os.getpid()}")
     log_directory.mkdir(parents=True)
     processes = Processes(log_directory, args.fixed_map)
@@ -370,7 +387,7 @@ def main():
                 "map_environment": {
                     key: environment[key] for key in MAP_ENVIRONMENT_KEYS if key in environment
                 },
-                "command": mapper_command(name),
+                "command": mapper_command(name, args.params_file, args.desktop_cloud),
             }
             for name, environment in mapper_environments.items()
         },
@@ -412,7 +429,7 @@ def main():
                     "-r", "__node:=mid360_live_converter",
                 ])
             for name in algorithms:
-                processes.start(name, mapper_command(name))
+                processes.start(name, mapper_command(name, args.params_file, args.desktop_cloud))
         if interactive:
             print("\033[?1049h\033[?25l", end="", flush=True)
         next_render = 0.0

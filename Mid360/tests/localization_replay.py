@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--y-cm", type=float, default=0.0)
     parser.add_argument("--z-cm", type=float, default=0.0)
     parser.add_argument("--yaw", type=float, default=0.0)
+    parser.add_argument("--global", dest="global_mode", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     environment = workspace_environment(args.workspace)
@@ -38,13 +39,16 @@ def main():
         environment.pop(key, None)
     os.environ.update(environment)
     config = args.output / "config.yaml"
-    config.write_text(yaml.safe_dump({"/**": {"ros__parameters": {
+    parameters = {
         "map_pcd": str(args.map), "log_directory": str(args.output),
         "odom_topic": "/regression/odom", "cloud_topic": "/regression/cloud",
         "imu_topic": "/regression/imu",
         "initial_pose.x_cm": args.x_cm, "initial_pose.y_cm": args.y_cm,
         "initial_pose.z_cm": args.z_cm, "initial_pose.yaw_deg": args.yaw,
-    }}}))
+    }
+    if args.global_mode:
+        parameters["initialization_mode"] = "global"
+    config.write_text(yaml.safe_dump({"/**": {"ros__parameters": parameters}}))
     log_path = args.output / "localizer.log"
     log = log_path.open("w")
     process = subprocess.Popen(
@@ -81,7 +85,15 @@ def main():
         "max_processing_ms": max((float(row["processing_ms"]) for row in matches), default=0),
         "states": states,
         "same_bag_as_map": True,
+        "initialization_mode": "global" if args.global_mode else "manual",
     }
+    if args.global_mode:
+        searches = rows("searches.csv")
+        report["search_rounds"] = len({row["round"] for row in searches})
+        report["search_reasons"] = sorted({row["reason"] for row in searches})
+        report["search_processing_ms"] = [float(row["processing_ms"]) for row in searches
+                                           if row["candidate"] in ("-1", "0")]
+        report["global_candidate_found"] = any(row["good"] == "1" for row in searches)
     if args.baseline:
         report["baseline_difference"] = difference(json.loads(args.baseline.read_text()), record)
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")

@@ -223,12 +223,32 @@ void Tracker::initialize(const Pose &seed) {
   initialized_ = true;
   reason_ = "waiting_for_alignment";
 }
+void Tracker::startSearching(const std::string &reason) {
+  if (state_ == "ERROR" || ever_tracking_) return;
+  initialized_ = false;
+  pending_valid_ = false;
+  streak_ = 0;
+  state_ = "SEARCHING";
+  reason_ = reason;
+}
+void Tracker::proposeGlobalSeed(const Pose &seed) {
+  if (state_ == "ERROR" || ever_tracking_) return;
+  if (!finitePose(seed)) throw std::invalid_argument("Invalid global seed");
+  // A proposal establishes the confirmation reference without validating a map pose.
+  accepted_ = seed;
+  initialized_ = true;
+  pending_valid_ = false;
+  streak_ = 0;
+  state_ = "INITIALIZING";
+  reason_ = "confirming_global_candidate";
+}
 Pose Tracker::seed() const { return pending_valid_ ? pending_ : accepted_; }
 void Tracker::reject(const std::string &reason) {
   if (state_ == "ERROR") return;
   streak_ = 0;
   pending_valid_ = false;
-  state_ = ever_tracking_ ? "LOST" : "INITIALIZING";
+  state_ = ever_tracking_ ? "LOST" :
+      (state_ == "SEARCHING" ? "SEARCHING" : "INITIALIZING");
   reason_ = reason;
 }
 void Tracker::error(const std::string &reason) {

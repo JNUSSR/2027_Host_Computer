@@ -72,6 +72,9 @@ class Tracker {
 public:
   explicit Tracker(const Settings &settings);
   void initialize(const Pose &seed);
+  void startSearching(const std::string &reason);
+  void proposeGlobalSeed(const Pose &seed);
+  bool hasTracked() const { return ever_tracking_; }
   Pose seed() const;
   bool observe(Result &result, const Pose &odom, double now);
   void reject(const std::string &reason);

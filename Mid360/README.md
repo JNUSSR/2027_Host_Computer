@@ -12,6 +12,8 @@ Docker 镜像、首次部署、录包回放与版本更新见 [Docker 使用说�
 
 上位机整体结构见仓库根目录 [README](../README.md)。Rhino Pi 到 STM32 的 USB CDC 底盘速度测试程序见 [RhinoPi 使用说明](../RhinoPi/README.md)。
 
+Windows 原生桌面入口见 [MID360 桌面定位工作台](desktop_app/README.md)，支持任务选择、厘米制配置、二维地图、bag 播放控制和原始数据录制。命令行入口继续可用。桌面版本的软件验收范围见[桌面验证记录](desktop_app/VALIDATION.md)。
+
 ## 1.目录结构
 
 本项目根目录为 `2027_Host_Computer/Mid360`。以下先说明根目录下的一级内容，算法包和脚本的具体用法见后续小节。
@@ -21,6 +23,7 @@ Docker 镜像、首次部署、录包回放与版本更新见 [Docker 使用说�
 | `algorithms/` | 各个定位算法及其独立实验版本。 |
 | `config/` | ROS 2 通信配置，例如 Cyclone DDS 配置。 |
 | `docs/` | 算法说明、地图定位说明和验证记录。 |
+| `desktop_app/` | Windows PySide6 桌面程序、WSL 控制服务、打包入口及测试。 |
 | `drivers/` | Livox ROS 2 驱动源码。 |
 | `integration/` | 共用组件及组合启动入口。 |
 | `scripts/` | 编译、启动、录制、检查和实时显示脚本。 |
@@ -44,7 +47,7 @@ Docker 镜像、首次部署、录包回放与版本更新见 [Docker 使用说�
 | `algorithms/fast_livo2_manual_weighted/` | FAST-LIVO2 人工地图实验版本，并支持人工可信区域加权。 |
 | `algorithms/fast_livo2_map_localizer/` | 外部 PCD 地图定位节点，将 FAST-LIVO2 的局部里程计和当前点云配准到已有地图。 |
 
-原版 FAST-LIO 和 FAST-LIVO2 系列用于在线里程计；人工地图版本用于固定地图实验。外部地图定位节点需要提供地图及近似初始位姿，配准结果不反馈到 FAST-LIVO2 的滤波器。各版本的算法选择名、默认配置和启动方式见[算法与命名规则](docs/ALGORITHMS.md)及后续小节。
+原版 FAST-LIO 和 FAST-LIVO2 系列用于在线里程计；人工地图版本用于固定地图实验。外部地图定位节点支持手动近似初值和 PCL 自动启动搜索，配准结果不反馈到 FAST-LIVO2 的滤波器。各版本的算法选择名、默认配置和启动方式见[算法与命名规则](docs/ALGORITHMS.md)及后续小节。
 
 独立地图定位的 YAML 位置与距离参数使用 cm，名称以 `_cm` 结尾。坐标显示和新 CSV 日志保留两位小数。PCD 与 ROS 位姿消息继续使用米，完整单位约定见[独立地图定位说明](docs/MAP_LOCALIZATION.md)。
 
