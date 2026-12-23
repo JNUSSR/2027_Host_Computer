@@ -1,6 +1,8 @@
 # Mid360 Docker 使用说明
 
-首版镜像为 `ghcr.io/jnussr/mid360:0.1.0-preview.1`，平台为 `linux/amd64`。镜像包含 ROS 2 Humble、Livox SDK、ROS 2 驱动、五个定位算法、外部地图定位节点及现有命令行脚本。
+当前部署版本为 `ghcr.io/jnussr/mid360:0.1.0-preview.2`，平台为 `linux/amd64`。镜像包含 ROS 2 Humble、Livox SDK、ROS 2 驱动、五个定位算法、外部地图定位节点及现有命令行脚本。
+
+本版同步 PCL 全局地图定位、厘米单位配置和 FAST-LIVO2 运行优化。Windows Qt 桌面程序及其 WSL 控制服务继续按 [桌面使用说明](../desktop_app/README.md)单独运行，当前 Docker 镜像提供 ROS 算法和命令行入口。
 
 首版镜像保留为 Private，供获授权的队友使用。源码和部署文件在 [2027_Host_Computer](https://github.com/JNUSSR/2027_Host_Computer)，镜像在 [团队 Packages](https://github.com/orgs/JNUSSR/packages)。实际程序在使用者自己的电脑或车载上位机上运行。
 
@@ -118,10 +120,16 @@ data/
 
 修改 `.env` 中的 `MID360_IMAGE`，然后重新下载并启动。已经运行的容器仍使用原镜像，需先正常结束再启动新容器。
 
+```dotenv
+MID360_IMAGE=ghcr.io/jnussr/mid360:0.1.0-preview.2
+```
+
 ```bash
 docker compose pull
 docker compose run --rm mid360 live --algorithm fast_livo2
 ```
+
+从 `0.1.0-preview.1` 更新时，独立 PCD 地图定位的旧米制 YAML 需要迁移。位置和距离数值乘以 100，并采用当前模板中的 `_cm` 参数名，例如 `initial_pose.x` 改为 `initial_pose.x_cm`。角度仍使用度，PCD 和 ROS 位姿消息仍使用米。完整参数与迁移约定见 [独立地图定位说明](MAP_LOCALIZATION.md)。已有宿主机 `.env` 和配置不会被镜像更新自动覆盖。
 
 需要精确复现时，可将 `MID360_IMAGE` 设置为发布时记录的 `ghcr.io/jnussr/mid360@sha256:...`。版本标签及 `sha-<源码提交前12位>` 标签均指向对应发布镜像。
 
