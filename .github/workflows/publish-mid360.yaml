@@ -5,7 +5,7 @@ on:
       version:
         description: Image version
         required: true
-        default: 0.1.0-preview.1
+        default: 0.1.0-preview.2
         type: string
 permissions:
   contents: read
@@ -37,6 +37,8 @@ jobs:
         run: docker run --rm "$IMAGE:$VERSION" python3 docker/smoke.py
       - name: Run existing tests
         run: docker run --rm "$IMAGE:$VERSION" python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Run map localization C++ tests
+        run: docker run --rm "$IMAGE:$VERSION" ctest --test-dir /opt/mid360_ws/build/fast_livo2_map_localizer --output-on-failure
       - name: Sign in to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
