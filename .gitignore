@@ -25,3 +25,4 @@ venv/
 # Native desktop packaging output
 /Mid360/desktop_app/build/
 /Mid360/desktop_app/dist/
+/Mid360/desktop_app/installer/output/

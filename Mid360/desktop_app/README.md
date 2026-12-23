@@ -2,6 +2,17 @@
 
 Windows 原生 Qt 窗口负责配置、任务控制和二维可视化。ROS 2 算法与雷达驱动继续在 WSL Ubuntu 中运行，现有命令行入口保持兼容。
 
+## Windows 安装包
+
+Windows x64 队友可以从 [v0.1.0-preview.2 发布页](https://github.com/JNUSSR/2027_Host_Computer/releases/tag/v0.1.0-preview.2) 下载 `MID360Desktop-0.1.0-preview.2-win-x64-setup.exe`，双击运行，再选择本机已下载的对应版本仓库目录。安装程序会把桌面应用放入 `Mid360\desktop_app\dist\MID360Desktop`，并在当前 Windows 账户下创建开始菜单快捷方式和卸载入口。桌面快捷方式会使用所选仓库中的 ROS 脚本。
+
+使用安装包前需要一台 Windows x64 电脑、与安装包版本相匹配的仓库，以及已安装和配置好 ROS 2 Humble 工作空间的 WSL 2 Ubuntu。安装程序不下载或安装仓库、WSL、Ubuntu 或 ROS，也不要求 Windows 上另装 Python。若刚配置或更新了 ROS 工作空间，需在 WSL 中按仓库说明重新编译。
+
+1. 从发布页获取项目源码或用 Git 克隆仓库，切换到匹配的 `v0.1.0-preview.2` 版本。
+2. 双击 Windows 安装包，在项目目录页面选择包含 `Mid360` 文件夹的仓库目录。也可以直接选择 `Mid360` 文件夹。
+3. 完成安装后，从开始菜单启动 MID360 定位工作台。桌面快捷方式和安装程序中的 WSL 发行版名称默认为 `Ubuntu`。
+4. 迁移、备份或共享机器人数据仍按项目文档把数据保存在仓库之外。
+
 ## 启动
 
 本机已打包的程序位于 `desktop_app\dist\MID360Desktop\MID360Desktop.exe`，可以直接双击。请保留旁边的 `_internal` 目录。程序仍需要本仓库和已有的 WSL ROS 环境。
@@ -85,11 +96,14 @@ FAST-LIVO2 系列复用 ROS 执行器和 TF 广播器，逐条 IMU 控制台日�
 
 ## 打包
 
+本地重新生成 Windows 安装程序前，须先运行以下打包命令、安装 Inno Setup 7，并确保电脑已有当前版本的 ROS 仓库。安装程序的版本号可通过 `-Version` 指定。
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Mid360\desktop_app\build.ps1
+powershell -ExecutionPolicy Bypass -File .\Mid360\desktop_app\installer\build.ps1 -Version 0.1.0-preview.2
 ```
 
-生成 `desktop_app\dist\MID360Desktop\MID360Desktop.exe`。保留整个 `MID360Desktop` 目录。应用依赖仓库中的 ROS 脚本，移动到仓库外时设置环境变量 `MID360_PROJECT` 指向仓库的 `Mid360` 目录。打包输出已被 Git 忽略。
+PyInstaller 生成 `desktop_app\dist\MID360Desktop` 文件夹，Inno Setup 把完整文件夹打进 `desktop_app\installer\output` 下的 Windows 安装程序。两类构建输出都已被 Git 忽略。该安装器源文件位于 `desktop_app\installer\MID360Desktop.iss`。
 
 ## 测试
 
